@@ -167,6 +167,19 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
+  // Initial search on component mount to display initial medications list
+  useEffect(() => {
+    handleSearch("", "all");
+  }, []);
+
+  // Live debounced search as user types on mobile or desktop
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      handleSearch(searchQuery, registryFilter);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, registryFilter]);
+
   const handleClearCache = async () => {
     try {
       const res = await fetch("/api/cache/clear", { method: "POST" });
@@ -190,7 +203,6 @@ export default function App() {
   const handleSearch = async (queryToSearch?: string, filterOverride?: "all" | "ansm" | "madagascar") => {
     const targetQuery = queryToSearch !== undefined ? queryToSearch : searchQuery;
     const filter = filterOverride || registryFilter;
-    if (!targetQuery.trim() && filter !== "madagascar") return;
 
     setLoading(true);
     setError(null);
@@ -206,16 +218,13 @@ export default function App() {
     try {
       // 1. Fetch French ANSM Database
       if (filter === "all" || filter === "ansm") {
-        if (targetQuery.trim()) {
-          const response = await fetch(`/api/medicaments?search=${encodeURIComponent(targetQuery)}`);
-          if (response.ok) {
-            const isFallbackHeader = response.headers.get("X-API-Fallback") === "true";
-            setIsOfflineMode(isFallbackHeader);
-            const data: Medicament[] = await response.json();
-            setSearchResults(data);
-          } else {
-            setSearchResults([]);
-          }
+        const q = targetQuery.trim() || "doliprane";
+        const response = await fetch(`/api/medicaments?search=${encodeURIComponent(q)}`);
+        if (response.ok) {
+          const isFallbackHeader = response.headers.get("X-API-Fallback") === "true";
+          setIsOfflineMode(isFallbackHeader);
+          const data: Medicament[] = await response.json();
+          setSearchResults(data);
         } else {
           setSearchResults([]);
         }
@@ -225,7 +234,7 @@ export default function App() {
 
       // 2. Fetch Madagascar AMM Database
       if (filter === "all" || filter === "madagascar") {
-        const madaRes = await fetch(`/api/madagascar/medicaments?search=${encodeURIComponent(targetQuery)}`);
+        const madaRes = await fetch(`/api/madagascar/medicaments?search=${encodeURIComponent(targetQuery.trim())}`);
         if (madaRes.ok) {
           const madaData: MadagascarMedicament[] = await madaRes.json();
           setMadaResults(madaData);
@@ -608,11 +617,22 @@ if __name__ == "__main__":
                   </div>
 
                   {/* Search Bar */}
-                  <form onSubmit={(e) => { e.preventDefault(); handleSearch(); }} className="flex gap-2">
+                  <form 
+                    onSubmit={(e) => { 
+                      e.preventDefault(); 
+                      (document.activeElement as HTMLElement)?.blur();
+                      handleSearch(); 
+                    }} 
+                    className="flex gap-2"
+                  >
                     <div className="relative flex-1">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
                       <input
-                        type="text"
+                        type="search"
+                        enterKeyHint="search"
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        autoCorrect="off"
                         id="search-input"
                         placeholder={
                           registryFilter === "madagascar"
@@ -621,14 +641,27 @@ if __name__ == "__main__":
                         }
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
+                        className="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
                       />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery("");
+                            handleSearch("");
+                          }}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200 cursor-pointer transition-all"
+                          title="Effacer la recherche"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                     <button
                       type="submit"
                       id="search-btn"
                       disabled={loading}
-                      className="px-5 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-medium rounded-xl transition-all shadow-xs flex items-center justify-center cursor-pointer"
+                      className="px-4 sm:px-5 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-medium text-sm rounded-xl transition-all shadow-xs flex items-center justify-center cursor-pointer shrink-0"
                     >
                       {loading ? <RefreshCw className="w-5 h-5 animate-spin" /> : "Rechercher"}
                     </button>
