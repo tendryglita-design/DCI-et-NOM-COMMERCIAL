@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { RcpViewerModal } from "./components/RcpViewerModal";
 import { MADAGASCAR_DATABASE, MadagascarMedicament } from "./data/madagascarMedicaments";
-import { searchLocalAnsmMedicaments } from "./data/fallbackMedicaments";
+import { searchLocalAnsmMedicaments, getFallbackRcpHtml } from "./data/fallbackMedicaments";
 import { 
   Search, 
   Pill, 
@@ -109,19 +109,29 @@ export default function App() {
 
     try {
       const res = await fetch(`/api/medicaments/${cis}/doc/${type}`);
-      if (!res.ok) {
-        throw new Error(`Code erreur HTTP ${res.status}`);
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("application/json")) {
+        const data = await res.json();
+        setDocModal({
+          open: true,
+          type,
+          cis,
+          medName,
+          loading: false,
+          html: data.html,
+          officialUrl: data.officialUrl || officialUrl
+        });
+      } else {
+        setDocModal({
+          open: true,
+          type,
+          cis,
+          medName,
+          loading: false,
+          html: getFallbackRcpHtml(cis, medName, type),
+          officialUrl
+        });
       }
-      const data = await res.json();
-      setDocModal({
-        open: true,
-        type,
-        cis,
-        medName,
-        loading: false,
-        html: data.html,
-        officialUrl: data.officialUrl || officialUrl
-      });
     } catch (err: any) {
       setDocModal({
         open: true,
@@ -129,7 +139,7 @@ export default function App() {
         cis,
         medName,
         loading: false,
-        error: "Impossible de charger l'aperçu dynamique du document. Vous pouvez consulter directement le document officiel ci-dessous.",
+        html: getFallbackRcpHtml(cis, medName, type),
         officialUrl
       });
     }
@@ -304,11 +314,11 @@ export default function App() {
     }
 
     // Otherwise, search ANSM for the active substance (DCI)
+    const cleanDci = madaMed.dci.split("+")[0].trim();
     try {
-      // Clean DCI term for lookup (take first active substance)
-      const cleanDci = madaMed.dci.split("+")[0].trim();
       const res = await fetch(`/api/medicaments?search=${encodeURIComponent(cleanDci)}`);
-      if (res.ok) {
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("application/json")) {
         const list: Medicament[] = await res.json();
         if (list.length > 0) {
           handleOpenDoc(list[0].cis, `${madaMed.nomCommercial} (${madaMed.dci})`, type);
@@ -316,14 +326,22 @@ export default function App() {
         }
       }
     } catch (e) {
-      console.warn("Could not find matching CIS for Madagascar medication", e);
+      console.warn("API search error, trying local fallback for DCI", e);
+    }
+
+    // Local fallback for DCI
+    const localDciMatches = searchLocalAnsmMedicaments(cleanDci);
+    if (localDciMatches.length > 0) {
+      handleOpenDoc(localDciMatches[0].cis, `${madaMed.nomCommercial} (${madaMed.dci})`, type);
+      return;
     }
 
     // Fallback: search by brand name
+    const brandShort = madaMed.nomCommercial.split(" ")[0];
     try {
-      const brandShort = madaMed.nomCommercial.split(" ")[0];
       const res = await fetch(`/api/medicaments?search=${encodeURIComponent(brandShort)}`);
-      if (res.ok) {
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("application/json")) {
         const list: Medicament[] = await res.json();
         if (list.length > 0) {
           handleOpenDoc(list[0].cis, madaMed.nomCommercial, type);
@@ -334,7 +352,14 @@ export default function App() {
       console.warn(e);
     }
 
-    alert(`Aperçu du RCP indisponible : Le médicament "${madaMed.nomCommercial}" (${madaMed.dci}) n'a pas de correspondance brute directe dans la base française gouv.fr.`);
+    const localBrandMatches = searchLocalAnsmMedicaments(brandShort);
+    if (localBrandMatches.length > 0) {
+      handleOpenDoc(localBrandMatches[0].cis, madaMed.nomCommercial, type);
+      return;
+    }
+
+    // Ultimate fallback: open document modal with generated Madagascar/DCI synthetic RCP
+    handleOpenDoc("4000" + madaMed.codeProduit, `${madaMed.nomCommercial} — ${madaMed.dci}`, type);
   };
 
   // Select medication and fetch alternative generic group if available

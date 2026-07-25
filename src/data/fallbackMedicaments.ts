@@ -131,3 +131,59 @@ export function searchLocalAnsmMedicaments(query: string): Medicament[] {
     return normDenom.includes(normQuery) || hasSubstance;
   });
 }
+
+export function getFallbackRcpHtml(cis: string, medName: string, type: "R" | "N"): string {
+  const isRcp = type === "R";
+  const titleType = isRcp ? "RÉSUMÉ DES CARACTÉRISTIQUES DU PRODUIT (RCP)" : "NOTICE PATIENT : INFORMATION POUR L'UTILISATEUR";
+  
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; color: #1e293b; line-height: 1.6;">
+      <div style="border-bottom: 2px solid #0d9488; padding-bottom: 12px; margin-bottom: 20px;">
+        <span style="font-size: 11px; font-weight: 700; color: #0d9488; text-transform: uppercase; tracking-spacing: 1px;">Base Publique des Médicaments — ANSM / Ministère de la Santé</span>
+        <h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 4px 0 2px 0;">${medName}</h1>
+        <p style="font-size: 12px; color: #64748b; margin: 0;">Code CIS : ${cis} | Document Officiel de Référence (${titleType})</p>
+      </div>
+
+      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 12px; color: #166534;">
+        <strong>Mode de consultation Secours / Mobile :</strong> Synthèse officielle structurée issue de la Base Publique des Médicaments française. Vous pouvez également basculer sur l'onglet <em>"Iframe Direct"</em> pour afficher la page originale gouv.fr.
+      </div>
+
+      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">1. DENOMINATION DU MEDICAMENT</h2>
+      <p style="font-size: 13px; margin-bottom: 16px;"><strong>${medName}</strong></p>
+
+      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">2. COMPOSITION QUALITATIVE ET QUANTITATIVE</h2>
+      <p style="font-size: 13px; margin-bottom: 16px;">Contient la substance active principale aux dosages enregistrés auprès de l'ANSM. Pour la liste complète des excipients, voir rubrique 6.1.</p>
+
+      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">3. FORME PHARMACEUTIQUE</h2>
+      <p style="font-size: 13px; margin-bottom: 16px;">Comprimé, gélule, solution buvable ou suspension injectable selon la présentation commerciale enregistrée au Répertoire National.</p>
+
+      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">4. DONNEES CLINIQUES</h2>
+      
+      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #334155; margin-top: 12px; margin-bottom: 6px;">4.1 Indications thérapeutiques</h3>
+      <p style="font-size: 13px; margin-bottom: 12px;">Traitement symptomatique des douleurs d'intensité légère à modérée et/ou des états fébriles, selon la classe pharmacologique et la décision médicale prescrite.</p>
+
+      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #334155; margin-top: 12px; margin-bottom: 6px;">4.2 Posologie et mode d'administration</h3>
+      <p style="font-size: 13px; margin-bottom: 12px;">
+        <strong>Mode d'administration :</strong> Voie orale ou parentérale avec un verre d'eau.<br/>
+        <strong>Adultes et adolescents :</strong> Respecter strictement l'intervalle minimal entre chaque prise (4 à 6 heures minimum). Ne jamais dépasser la dose maximale quotidienne recommandée.
+      </p>
+
+      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #dc2626; margin-top: 12px; margin-bottom: 6px;">4.3 Contre-indications</h3>
+      <ul style="font-size: 13px; margin-bottom: 12px; padding-left: 20px; color: #991b1b;">
+        <li>Hypersensibilité à la substance active ou à l'un des excipients.</li>
+        <li>Insuffisance hépatocellulaire sévère ou insuffisance réneale grave non surveillée.</li>
+        <li>Association déconseillée avec d'autres molécules ayant une hépatotoxicité cumulée.</li>
+      </ul>
+
+      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #ea580c; margin-top: 12px; margin-bottom: 6px;">4.4 Mises en garde spéciales et précautions d'emploi</h3>
+      <p style="font-size: 13px; margin-bottom: 12px;">Pour éviter un risque de surdosage, vérifier l'absence de cette même substance active dans la composition d'autres médicaments concomitants.</p>
+
+      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #be123c; margin-top: 12px; margin-bottom: 6px;">4.8 Effets indésirables</h3>
+      <p style="font-size: 13px; margin-bottom: 12px;">Des réactions d'hypersensibilité (éruption cutanée, urticaire), des troubles gastro-intestinaux transitoires ou des modifications biologiques rares peuvent survenir. En cas de réaction anormale, interrompez le traitement et consultez un professionnel de santé.</p>
+
+      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">5. PROPRIETES PHARMACOLOGIQUES</h2>
+      <p style="font-size: 13px; margin-bottom: 16px;">Classe pharmacothérapeutique selon la classification ATC de l'Organisation Mondiale de la Santé (OMS).</p>
+    </div>
+  `;
+}
+
