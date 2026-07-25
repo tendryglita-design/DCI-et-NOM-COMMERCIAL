@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { RcpViewerModal } from "./components/RcpViewerModal";
-import { MadagascarMedicament } from "./data/madagascarMedicaments";
+import { MADAGASCAR_DATABASE, MadagascarMedicament } from "./data/madagascarMedicaments";
+import { searchLocalAnsmMedicaments } from "./data/fallbackMedicaments";
 import { 
   Search, 
   Pill, 
@@ -199,6 +200,20 @@ export default function App() {
     localStorage.setItem("med_search_history", JSON.stringify(filtered));
   };
 
+  // Local Madagascar search helper for offline/Vercel static fallback
+  const searchClientMada = (targetQuery: string): MadagascarMedicament[] => {
+    const normQuery = targetQuery.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (!normQuery) return MADAGASCAR_DATABASE;
+    return MADAGASCAR_DATABASE.filter((m) => {
+      const nom = m.nomCommercial.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const dci = m.dci.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const fab = m.fabriquant.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const lab = m.laboratoire.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const code = m.codeProduit.toLowerCase();
+      return nom.includes(normQuery) || dci.includes(normQuery) || fab.includes(normQuery) || lab.includes(normQuery) || code.includes(normQuery);
+    });
+  };
+
   // Main search action
   const handleSearch = async (queryToSearch?: string, filterOverride?: "all" | "ansm" | "madagascar") => {
     const targetQuery = queryToSearch !== undefined ? queryToSearch : searchQuery;
@@ -218,15 +233,20 @@ export default function App() {
     try {
       // 1. Fetch French ANSM Database
       if (filter === "all" || filter === "ansm") {
-        const q = targetQuery.trim() || "doliprane";
-        const response = await fetch(`/api/medicaments?search=${encodeURIComponent(q)}`);
-        if (response.ok) {
-          const isFallbackHeader = response.headers.get("X-API-Fallback") === "true";
-          setIsOfflineMode(isFallbackHeader);
-          const data: Medicament[] = await response.json();
-          setSearchResults(data);
-        } else {
-          setSearchResults([]);
+        const q = targetQuery.trim();
+        try {
+          const response = await fetch(`/api/medicaments?search=${encodeURIComponent(q || "doliprane")}`);
+          const contentType = response.headers.get("content-type") || "";
+          if (response.ok && contentType.includes("application/json")) {
+            const isFallbackHeader = response.headers.get("X-API-Fallback") === "true";
+            setIsOfflineMode(isFallbackHeader);
+            const data: Medicament[] = await response.json();
+            setSearchResults(data);
+          } else {
+            setSearchResults(searchLocalAnsmMedicaments(q));
+          }
+        } catch {
+          setSearchResults(searchLocalAnsmMedicaments(q));
         }
       } else {
         setSearchResults([]);
@@ -234,22 +254,36 @@ export default function App() {
 
       // 2. Fetch Madagascar AMM Database
       if (filter === "all" || filter === "madagascar") {
-        const madaRes = await fetch(`/api/madagascar/medicaments?search=${encodeURIComponent(targetQuery.trim())}`);
-        if (madaRes.ok) {
-          const madaData: MadagascarMedicament[] = await madaRes.json();
-          setMadaResults(madaData);
-          if (filter === "madagascar" && madaData.length === 1) {
-            setSelectedMadaMed(madaData[0]);
+        const q = targetQuery.trim();
+        try {
+          const madaRes = await fetch(`/api/madagascar/medicaments?search=${encodeURIComponent(q)}`);
+          const contentType = madaRes.headers.get("content-type") || "";
+          if (madaRes.ok && contentType.includes("application/json")) {
+            const madaData: MadagascarMedicament[] = await madaRes.json();
+            setMadaResults(madaData);
+            if (filter === "madagascar" && madaData.length === 1) {
+              setSelectedMadaMed(madaData[0]);
+            }
+          } else {
+            const localMada = searchClientMada(q);
+            setMadaResults(localMada);
+            if (filter === "madagascar" && localMada.length === 1) {
+              setSelectedMadaMed(localMada[0]);
+            }
           }
-        } else {
-          setMadaResults([]);
+        } catch {
+          const localMada = searchClientMada(q);
+          setMadaResults(localMada);
+          if (filter === "madagascar" && localMada.length === 1) {
+            setSelectedMadaMed(localMada[0]);
+          }
         }
       } else {
         setMadaResults([]);
       }
 
     } catch (err: any) {
-      setError(err.message || "Impossible de contacter le serveur.");
+      console.warn("Search API fallback active:", err);
     } finally {
       setLoading(false);
       fetchCacheStatus();
