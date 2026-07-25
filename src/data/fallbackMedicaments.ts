@@ -116,6 +116,51 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     presentations: [{ cip13: "3400935392000", libelle: "Boite de 28 comprimés", prix: 6.80, taux_remboursement: 65 }],
     voies_administration: ["orale"],
     etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234101",
+    denomination: "EFFERALGAN 1 g, comprimé effervescent",
+    groupe_generique_id: 1,
+    compositions: [{ denomination_substance: "PARACÉTAMOL", dosage_substance: "1000 mg", designation_element_pharmaceutique: "comprimé effervescent" }],
+    presentations: [{ cip13: "3400935392111", libelle: "Boite de 8 comprimés effervescents", prix: 1.16, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234102",
+    denomination: "EFFERALGAN 500 mg, comprimé",
+    groupe_generique_id: 2,
+    compositions: [{ denomination_substance: "PARACÉTAMOL", dosage_substance: "500 mg", designation_element_pharmaceutique: "comprimé" }],
+    presentations: [{ cip13: "3400935392122", libelle: "Boite de 16 comprimés", prix: 1.05, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234103",
+    denomination: "DAFALGAN 1 g, comprimé pelliculé",
+    groupe_generique_id: 1,
+    compositions: [{ denomination_substance: "PARACÉTAMOL", dosage_substance: "1000 mg" }],
+    presentations: [{ cip13: "3400935392133", libelle: "Boite de 8 comprimés", prix: 1.16, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234104",
+    denomination: "ABILIFY 10 mg (ABLEPT / ARIPIPRAZOLE), comprimé",
+    groupe_generique_id: 15,
+    compositions: [{ denomination_substance: "ARIPIPRAZOLE", dosage_substance: "10 mg" }],
+    presentations: [{ cip13: "3400935392144", libelle: "Boite de 28 comprimés", prix: 32.50, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234105",
+    denomination: "SYNTOCINON 5 UI/ml (SYXTEN / OXYTOCINE), solution injectable",
+    groupe_generique_id: 16,
+    compositions: [{ denomination_substance: "OXYTOCINE", dosage_substance: "5 UI" }],
+    presentations: [{ cip13: "3400935392155", libelle: "Boite de 5 ampoules de 1 ml", prix: 4.80, taux_remboursement: 65 }],
+    voies_administration: ["intraveineuse", "intramusculaire"],
+    etat_commercialisation: "Commercialisée"
   }
 ];
 
