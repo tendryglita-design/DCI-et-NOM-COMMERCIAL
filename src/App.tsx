@@ -8,6 +8,7 @@ import {
   Pill, 
   Clock, 
   AlertCircle, 
+  AlertTriangle,
   Info, 
   Layers, 
   Activity, 
@@ -21,7 +22,9 @@ import {
   CheckCircle2,
   ChevronUp,
   Globe,
-  Database
+  Database,
+  Sparkles,
+  ShieldCheck
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -54,6 +57,13 @@ interface Medicament {
   etat_commercialisation?: string;
 }
 
+interface AiDciInfoData {
+  dci?: string;
+  classeTherapeutique?: string;
+  formesEtDosages?: string[];
+  resumeRcp?: string;
+}
+
 const QUICK_EXAMPLES = ["Paracétamol", "Amoxicilline", "Doliprane", "Ibuprofène", "Spasfon", "Artemisia", "Salbutamol"];
 
 export default function App() {
@@ -68,17 +78,41 @@ export default function App() {
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
 
-  // Close autocomplete dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-        setIsSearchFocused(false);
+  // Inline AI DCI & RCP Search State
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState<AiDciInfoData | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSearchedTerm, setAiSearchedTerm] = useState("");
+
+  const handleRunAiSearch = async (termToSearch: string) => {
+    const term = termToSearch.trim();
+    if (!term) return;
+
+    setAiLoading(true);
+    setAiError(null);
+    setAiSearchedTerm(term);
+    setIsSearchFocused(false);
+
+    try {
+      const res = await fetch("/api/ai/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ term, mode: "dci_info" })
+      });
+
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setAiResult(json.data);
+      } else {
+        setAiError(json.error || "Impossible de générer la fiche DCI et le RCP par IA.");
       }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-  
+    } catch (err: any) {
+      setAiError(err.message || "Erreur de connexion avec le service IA.");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   // Selected medicine details drawer state
   const [selectedMed, setSelectedMed] = useState<Medicament | null>(null);
   const [selectedMadaMed, setSelectedMadaMed] = useState<MadagascarMedicament | null>(null);
@@ -493,8 +527,32 @@ export default function App() {
                         Recherche instantanée des médicaments...
                       </div>
                     ) : madaResults.length === 0 && searchResults.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-slate-500">
-                        Aucun médicament trouvé pour "{searchQuery}"
+                      <div className="p-4 sm:p-5 text-center space-y-3 bg-gradient-to-b from-slate-50 to-white">
+                        <div className="p-3 bg-amber-50 rounded-xl text-amber-900 border border-amber-200/80 max-w-md mx-auto space-y-1">
+                          <div className="flex items-center justify-center gap-1.5 font-bold text-xs text-amber-900">
+                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>Aucun résultat dans les registres officiels</span>
+                          </div>
+                          <p className="text-[11px] text-slate-600">
+                            Le médicament ou la marque <span className="font-bold text-slate-900">« {searchQuery} »</span> ne figure pas dans la base ANSM/AMM sélectionnée.
+                          </p>
+                        </div>
+
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleRunAiSearch(searchQuery);
+                            }}
+                            className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 hover:from-teal-800 hover:to-emerald-800 text-white font-bold text-xs rounded-xl transition-all shadow-md flex items-center justify-center gap-2 mx-auto cursor-pointer group"
+                          >
+                            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse group-hover:scale-110 transition-transform" />
+                            <span>Générer la fiche DCI & Résumé RCP par IA pour « {searchQuery} »</span>
+                          </button>
+                          <p className="text-[10px] text-slate-400 mt-1.5">
+                            Synthèse pharmacologique complète : Indications, posologie, mécanisme d'action, contre-indications et résumé RCP.
+                          </p>
+                        </div>
                       </div>
                     ) : (
                       <>
@@ -648,6 +706,84 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {/* Inline AI Results Display */}
+          {aiLoading && (
+            <div className="bg-white p-6 rounded-2xl border border-teal-200/90 shadow-xs text-center space-y-3">
+              <RefreshCw className="w-8 h-8 animate-spin text-teal-600 mx-auto" />
+              <h3 className="text-sm font-bold text-slate-900">Recherche IA des marques équivalentes pour « {aiSearchedTerm} »...</h3>
+              <p className="text-xs text-slate-500">Identification de la DCI (substance active) et recherche des marques en France 🇫🇷, Madagascar 🇲🇬 et à l'International 🌍</p>
+            </div>
+          )}
+
+          {aiError && (
+            <div className="bg-amber-50 p-4 rounded-2xl border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>{aiError}</span>
+              </div>
+              <button onClick={() => setAiError(null)} className="text-xs font-bold underline cursor-pointer">
+                Fermer
+              </button>
+            </div>
+          )}
+
+          {aiResult && !aiLoading && (
+            <div className="bg-white p-5 rounded-2xl border border-teal-200/90 shadow-sm space-y-4">
+              {/* Header Banner */}
+              <div className="bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 text-white p-4.5 rounded-xl flex items-center justify-between flex-wrap gap-3 shadow-xs">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-teal-200">
+                    <Sparkles className="w-4 h-4 text-amber-300" />
+                    <span>Fiche DCI — Formes, Dosages & Synthèse RCP</span>
+                  </div>
+                  <h3 className="text-xl font-extrabold text-white capitalize mt-0.5">{aiResult.dci || aiSearchedTerm}</h3>
+                  {aiResult.classeTherapeutique && (
+                    <p className="text-xs text-teal-100 font-medium mt-0.5">Classe thérapeutique : {aiResult.classeTherapeutique}</p>
+                  )}
+                </div>
+                <button
+                  onClick={() => setAiResult(null)}
+                  className="text-xs font-bold px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white border border-white/30 rounded-lg cursor-pointer transition-colors backdrop-blur-xs"
+                >
+                  Fermer
+                </button>
+              </div>
+
+              {/* Formes et Dosages Possibles */}
+              <div className="bg-teal-50/60 p-4 rounded-xl border border-teal-200/80 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-teal-950 border-b border-teal-200/60 pb-2">
+                  <Pill className="w-4 h-4 text-teal-700 shrink-0" />
+                  <span>Formes Galéniques & Dosages Disponibles pour cette DCI</span>
+                </div>
+                {aiResult.formesEtDosages && aiResult.formesEtDosages.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {aiResult.formesEtDosages.map((fd, idx) => (
+                      <div key={idx} className="p-2.5 bg-white rounded-lg border border-teal-100 shadow-2xs flex items-center gap-2 text-xs text-slate-800 font-medium">
+                        <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0"></span>
+                        <span>{fd}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 italic">Information de dosage non spécifiée.</p>
+                )}
+              </div>
+
+              {/* Résumé RCP / Notice */}
+              {aiResult.resumeRcp && (
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-900 border-b border-slate-200 pb-2">
+                    <FileText className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span>Résumé Synthétique du RCP (Notice Officielle)</span>
+                  </div>
+                  <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line pt-0.5">
+                    {aiResult.resumeRcp}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </main>
 

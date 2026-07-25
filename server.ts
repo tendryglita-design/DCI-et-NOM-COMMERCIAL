@@ -1,11 +1,21 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
 
 const app = express();
 const PORT = 3000;
 
 app.use(express.json());
+
+// Lazy initialization of Gemini client
+function getGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("Clé API GEMINI_API_KEY non configurée. Veuillez configurer la clé Gemini dans les paramètres.");
+  }
+  return new GoogleGenAI({ apiKey });
+}
 
 // In-memory cache for API requests to respect rate limits and speed up responses
 const cacheMap = new Map<string, { data: any; expiry: number }>();
@@ -553,6 +563,111 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
       error: "Impossible d'extraire le document de la base publique officielle.",
       officialUrl: url,
       details: error.message
+    });
+  }
+});
+
+// AI Gemini Endpoint: Analyze DCI & Generate RCP / Pharmacological Summary
+app.post("/api/ai/analyze", async (req, res) => {
+  try {
+    const { term, mode, context } = req.body;
+    if (!term) {
+      return res.status(400).json({ error: "Le terme de recherche ou la DCI est requis." });
+    }
+
+    const ai = getGeminiClient();
+
+    if (mode === "equivalents" || mode === "dci_info") {
+      const prompt = `Pour la DCI (substance active) suivante : "${term}", fournissez :
+1. La classe thérapeutique.
+2. La liste précise des formes galéniques et dosages habituellement disponibles (ex: "Comprimé 500 mg, 1000 mg", "Sirop 2.4%", "Solution injectable 1g/10ml", "Suppositoire 100 mg, 250 mg, 500 mg").
+3. Un résumé synthétique du RCP (Résumé des Caractéristiques du Produit / Notice officielle) concis, clair et médicalement exact.
+
+Structurez impérativement la réponse sous forme de JSON strict respectant exactement cette structure :
+{
+  "dci": "${term}",
+  "classeTherapeutique": "Nom de la classe thérapeutique",
+  "formesEtDosages": [
+    "Forme galénique & Dosage(s) 1",
+    "Forme galénique & Dosage(s) 2"
+  ],
+  "resumeRcp": "Résumé clair et synthétique du RCP (notice) pour cette DCI."
+}`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.6-flash",
+        contents: prompt,
+        config: {
+          systemInstruction: "Vous êtes un pharmacologue expert et rédacteur médical. Répondez exclusivement au format JSON strict valide, sans balises markdown de code autour.",
+          responseMimeType: "application/json"
+        }
+      });
+
+      const text = response.text || "{}";
+      let parsed = {};
+      try {
+        parsed = JSON.parse(text);
+      } catch (e) {
+        parsed = { rawText: text };
+      }
+
+      return res.json({ success: true, data: parsed });
+    } else {
+      const prompt = `Analyse pharmacologique pour "${term}". Contexte : ${JSON.stringify(context || {})}. Expliquez l'action, les indications, les formes, les équivalences de marques et les précautions principales.`;
+      
+      const response = await ai.models.generateContent({
+        model: "gemini-3.6-flash",
+        contents: prompt,
+        config: {
+          systemInstruction: "Vous êtes un assistant pharmacologue certifié. Rédigez une réponse en français claire, fluide et structurée."
+        }
+      });
+
+      return res.json({ success: true, text: response.text });
+    }
+  } catch (error: any) {
+    console.error("[Gemini AI Analyze Error]", error);
+    res.status(500).json({
+      error: error.message || "Erreur lors de la génération avec l'IA Gemini."
+    });
+  }
+});
+
+// AI Gemini Endpoint: Pharmacological Assistant Chat
+app.post("/api/ai/chat", async (req, res) => {
+  try {
+    const { messages, selectedMed } = req.body;
+    const ai = getGeminiClient();
+
+    let contextText = "";
+    if (selectedMed) {
+      contextText = `Médicament actuellement consulté : ${JSON.stringify(selectedMed)}`;
+    }
+
+    const conversationPrompt = `Vous êtes PharmaIA 🤖, l'assistant médical et pharmacologique intelligent intégré dans la Base de Données des Médicaments.
+${contextText ? contextText : ""}
+
+Historique des échanges :
+${(messages || []).map((m: any) => `${m.role === 'user' ? 'Utilisateur' : 'PharmaIA'}: ${m.content}`).join('\n')}
+
+Répondez avec précision pharmacologique, clarté et bienveillance en français. Répondez directement à la dernière question de l'utilisateur.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: conversationPrompt,
+      config: {
+        systemInstruction: "Vous êtes PharmaIA, un assistant virtuel expert en pharmacologie, DCI, équivalences de marques (France & Madagascar), interactions médicamenteuses et conseils d'utilisation."
+      }
+    });
+
+    res.json({
+      success: true,
+      reply: response.text
+    });
+  } catch (error: any) {
+    console.error("[Gemini AI Chat Error]", error);
+    res.status(500).json({
+      error: error.message || "Erreur lors de la communication avec PharmaIA."
     });
   }
 });
