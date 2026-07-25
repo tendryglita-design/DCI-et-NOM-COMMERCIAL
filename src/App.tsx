@@ -372,16 +372,22 @@ export default function App() {
       setLoadingGroup(true);
       try {
         const response = await fetch(`/api/generiques/${med.groupe_generique_id}`);
-        if (!response.ok) {
-          throw new Error("Impossible de récupérer les alternatives de ce groupe générique.");
+        const contentType = response.headers.get("content-type") || "";
+        if (response.ok && contentType.includes("application/json")) {
+          const data = await response.json();
+          const list = Array.isArray(data) ? data : (data.medicaments || []);
+          setGroupAlternatives(list);
+        } else {
+          // Local fallback for generic group on static deploys (Vercel/GitHub Pages)
+          const allLocal = searchLocalAnsmMedicaments("");
+          const localList = allLocal.filter(m => m.groupe_generique_id === med.groupe_generique_id);
+          setGroupAlternatives(localList);
         }
-        const data = await response.json();
-        // The API returns either directly an array of meds, or an object containing a list. Handle both.
-        const list = Array.isArray(data) ? data : (data.medicaments || []);
-        setGroupAlternatives(list);
       } catch (err: any) {
-        console.error(err);
-        setGroupError("Ce groupe générique n'a pas pu être chargé depuis l'API publique.");
+        console.warn("API group error, using local fallback:", err);
+        const allLocal = searchLocalAnsmMedicaments("");
+        const localList = allLocal.filter(m => m.groupe_generique_id === med.groupe_generique_id);
+        setGroupAlternatives(localList);
       } finally {
         setLoadingGroup(false);
         fetchCacheStatus();
@@ -730,9 +736,9 @@ if __name__ == "__main__":
                   <div className="mt-4">
                     <span className="text-xs text-slate-500 block mb-2">Exemples rapides :</span>
                     <div className="flex flex-wrap gap-1.5">
-                      {QUICK_EXAMPLES.map((name) => (
+                      {QUICK_EXAMPLES.map((name, idx) => (
                         <button
-                          key={name}
+                          key={`quick-${name}-${idx}`}
                           onClick={() => {
                             setSearchQuery(name);
                             handleSearch(name);
@@ -755,7 +761,7 @@ if __name__ == "__main__":
                       <div className="flex flex-wrap gap-1.5">
                         {history.map((h, i) => (
                           <button
-                            key={i}
+                            key={`hist-${h}-${i}`}
                             onClick={() => {
                               setSearchQuery(h);
                               handleSearch(h);
@@ -814,11 +820,11 @@ if __name__ == "__main__":
                                 {madaResults.length}
                               </span>
                             </div>
-                            {madaResults.map((med) => {
+                            {madaResults.map((med, idx) => {
                               const isSelected = selectedMadaMed?.codeProduit === med.codeProduit;
                               return (
                                 <button
-                                  key={med.codeProduit}
+                                  key={`mada-${med.codeProduit}-${idx}`}
                                   onClick={() => {
                                     setSelectedMadaMed(med);
                                     setSelectedMed(null);
@@ -871,12 +877,12 @@ if __name__ == "__main__":
                                 </span>
                               </div>
                             )}
-                            {searchResults.map((med) => {
+                            {searchResults.map((med, idx) => {
                               const isSelected = selectedMed?.cis === med.cis;
                               const isGen = isLikelyGeneric(med.denomination);
                               return (
                                 <button
-                                  key={med.cis}
+                                  key={`ansm-${med.cis}-${idx}`}
                                   onClick={() => {
                                     handleSelectMedicament(med);
                                     setSelectedMadaMed(null);
@@ -1332,12 +1338,12 @@ if __name__ == "__main__":
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[300px] overflow-y-auto pr-1">
-                              {groupAlternatives.map((alt) => {
+                              {groupAlternatives.map((alt, idx) => {
                                 const isCurrent = alt.cis === selectedMed.cis;
                                 const isGen = isLikelyGeneric(alt.denomination);
                                 return (
                                   <div
-                                    key={alt.cis}
+                                    key={`alt-${alt.cis}-${idx}`}
                                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
                                       isCurrent 
                                         ? "bg-teal-50/50 border-teal-300 ring-2 ring-teal-500/10" 
