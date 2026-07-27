@@ -7863,29 +7863,3 @@ export const MADAGASCAR_DATABASE: MadagascarMedicament[] = [
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
