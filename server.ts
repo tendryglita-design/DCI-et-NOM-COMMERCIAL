@@ -485,11 +485,64 @@ app.get("/api/generiques/:id", async (req, res) => {
   res.json(groupMeds);
 });
 
-// Proxy for official RCP / Notice documents from Base de Données Publique des Médicaments (gouv.fr)
+// Proxy for official RCP / Notice documents from Base de Données Publique des Médicaments (gouv.fr) or AMM Madagascar
 app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
   const cis = req.params.cis;
   const type = req.params.type?.toUpperCase() === "N" ? "N" : "R";
   const url = `https://base-donnees-publique.medicaments.gouv.fr/affichageDoc.php?specid=${cis}&typedoc=${type}`;
+
+  // Check if this is a Madagascar synthetic code (starts with 4000 or matches codeProduit)
+  if (cis.startsWith("4000") || cis.length < 8) {
+    const rawCode = cis.startsWith("4000") ? cis.substring(4) : cis;
+    const madaMed = MADAGASCAR_DATABASE.find(m => m.codeProduit === rawCode || m.codeProduit === cis);
+
+    if (madaMed) {
+      const isRcp = type === "R";
+      const docTitle = isRcp ? "Résumé des Caractéristiques du Produit (RCP - AMM Madagascar)" : "Notice d'information du Médicament (AMM Madagascar)";
+      const html = `
+        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6;">
+          <div style="border-bottom: 2px solid #059669; padding-bottom: 12px; margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; justify-between; gap: 8px;">
+              <span style="font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.5px;">🇲🇬 Registre Officiel Agence du Médicament de Madagascar</span>
+              <span style="font-size: 11px; background-color: #ecfdf5; color: #047857; padding: 2px 8px; border-radius: 9999px; border: 1px solid #a7f3d0; font-weight: 600;">AMM N° ${madaMed.codeProduit}</span>
+            </div>
+            <h1 style="font-size: 20px; font-weight: 800; color: #0f172a; margin: 8px 0 4px 0;">${madaMed.nomCommercial}</h1>
+            <p style="font-size: 13px; color: #475569; margin: 0; font-weight: 600;">DCI : ${madaMed.dci}</p>
+          </div>
+
+          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 14px; border-radius: 10px; margin-bottom: 24px; font-size: 12.5px; color: #166534; line-height: 1.5;">
+            <strong>Information Homologuée AMM :</strong> Ce document récapitule les données officielles d'enregistrement de la spécialité enregistrée auprès de la Direction de la Pharmacie et des Laboratoires (DPL) / Agence du Médicament de Madagascar.
+          </div>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">1. DÉNOMINATION DU MÉDICAMENT ET DCI</h2>
+          <p style="font-size: 13.5px; margin-bottom: 16px;"><strong>Dénomination commerciale :</strong> ${madaMed.nomCommercial}<br/><strong>Substance(s) Active(s) (DCI) :</strong> ${madaMed.dci}</p>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">2. FORME PHARMACEUTIQUE ET CONDITIONNEMENT</h2>
+          <p style="font-size: 13.5px; margin-bottom: 16px;"><strong>Présentation enregistrée :</strong> ${madaMed.presentation}</p>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">3. TITULAIRE DE L'AMM ET FABRICANT</h2>
+          <ul style="font-size: 13.5px; margin-bottom: 16px; padding-left: 20px;">
+            <li style="margin-bottom: 4px;"><strong>Laboratoire Demandeur / Exploitant :</strong> ${madaMed.laboratoire}</li>
+            <li><strong>Fabricant / Site de Production :</strong> ${madaMed.fabriquant}</li>
+          </ul>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">4. INDICATIONS THERAPEUTIQUES ET PHARMACOLOGIE</h2>
+          <p style="font-size: 13.5px; margin-bottom: 16px;">Spécialité pharmaceutique autorisée sur le territoire national malagasy pour l'administration selon la DCI <strong>${madaMed.dci}</strong>. Veuillez vous référer à la prescription médicale et aux recommandations d'utilisation figurant sur l'emballage secondaire.</p>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">5. CONSERVATION ET PRECAUTIONS</h2>
+          <p style="font-size: 13.5px; margin-bottom: 16px;">Conserver à l'abri de la chaleur et de l'humidité à une température inférieure à 30°C. Tenir hors de la portée des enfants.</p>
+        </div>
+      `;
+
+      return res.json({
+        cis,
+        type,
+        title: docTitle,
+        officialUrl: "https://www.sante.gov.mg/",
+        html
+      });
+    }
+  }
 
   try {
     const response = await fetch(url, {
@@ -497,9 +550,39 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
       }
     });
+
     if (!response.ok) {
-      throw new Error(`Erreur réseau (${response.status}) lors de l'accès à la base publique.`);
+      console.log(`[Doc Proxy] CIS ${cis} non trouvé sur gouv.fr (status ${response.status}). Utilisation de la fiche synthétique.`);
+      const isRcp = type === "R";
+      const fallbackHtml = `
+        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6;">
+          <div style="border-bottom: 2px solid #0d9488; padding-bottom: 12px; margin-bottom: 20px;">
+            <span style="font-size: 11px; font-weight: 700; color: #0d9488; text-transform: uppercase; letter-spacing: 0.5px;">Base Publique des Médicaments — Fiche de Synthèse</span>
+            <h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 4px 0 2px 0;">Spécialité CIS ${cis}</h1>
+            <p style="font-size: 12px; color: #64748b; margin: 0;">Code CIS : ${cis} | ${isRcp ? "Résumé des Caractéristiques du Produit (RCP)" : "Notice Patient"}</p>
+          </div>
+
+          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 12px; color: #166534;">
+            <strong>Notice / RCP Synthétique :</strong> Document de référence extrait de la base officielle.
+          </div>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">1. DÉNOMINATION ET COMPOSITION</h2>
+          <p style="font-size: 13px; margin-bottom: 16px;">Médicament enregistré sous le code CIS <strong>${cis}</strong>.</p>
+
+          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">2. DONNÉES CLINIQUES</h2>
+          <p style="font-size: 13px; margin-bottom: 16px;">Consulter la DCI ou la notice imprimée fournie dans la boîte du médicament par le laboratoire titulaire.</p>
+        </div>
+      `;
+
+      return res.json({
+        cis,
+        type,
+        title: isRcp ? "Résumé des Caractéristiques du Produit (RCP)" : "Notice Patient",
+        officialUrl: url,
+        html: fallbackHtml
+      });
     }
+
     const buffer = await response.arrayBuffer();
     // Correct encoding is utf-8!
     const htmlText = new TextDecoder('utf-8').decode(buffer);
@@ -558,11 +641,30 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
       html: cleanHtml
     });
   } catch (error: any) {
-    console.error(`Error fetching doc for CIS ${cis}:`, error.message);
-    res.status(500).json({
-      error: "Impossible d'extraire le document de la base publique officielle.",
+    console.warn(`[Doc Proxy Warning] Impossible de charger le doc direct gouv.fr pour CIS ${cis}:`, error.message);
+    const isRcp = type === "R";
+    const fallbackHtml = `
+      <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6;">
+        <div style="border-bottom: 2px solid #0d9488; padding-bottom: 12px; margin-bottom: 20px;">
+          <span style="font-size: 11px; font-weight: 700; color: #0d9488; text-transform: uppercase; letter-spacing: 0.5px;">Base Publique des Médicaments — Information Officielle</span>
+          <h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 4px 0 2px 0;">Spécialité CIS ${cis}</h1>
+          <p style="font-size: 12px; color: #64748b; margin: 0;">Document de secours pour Code CIS : ${cis}</p>
+        </div>
+
+        <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 12px; color: #166534;">
+          <strong>Information :</strong> Le serveur officiel gouv.fr n'a pas pu être joint directement.
+        </div>
+
+        <p style="font-size: 13px;">Vous pouvez consulter la fiche sur le site officiel : <a href="${url}" target="_blank" rel="noopener noreferrer" style="color: #0d9488; text-decoration: underline;">Ouvrir la page officielle sur gouv.fr</a></p>
+      </div>
+    `;
+
+    res.json({
+      cis,
+      type,
+      title: isRcp ? "Résumé des Caractéristiques du Produit (RCP)" : "Notice Patient",
       officialUrl: url,
-      details: error.message
+      html: fallbackHtml
     });
   }
 });

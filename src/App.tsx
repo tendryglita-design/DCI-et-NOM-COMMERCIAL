@@ -55,6 +55,7 @@ interface Medicament {
   presentations?: Presentation[];
   voies_administration?: string[];
   etat_commercialisation?: string;
+  titulaires?: string[];
 }
 
 interface AiDciInfoData {
@@ -220,13 +221,16 @@ export default function App() {
       if (!term) {
         setMadaResults(MADAGASCAR_DATABASE.slice(0, 8));
       } else {
-        const termLower = term.toLowerCase();
-        const matched = MADAGASCAR_DATABASE.filter(
-          m => m.nomCommercial.toLowerCase().includes(termLower) || 
-               m.dci.toLowerCase().includes(termLower) ||
-               m.laboratoire.toLowerCase().includes(termLower) ||
-               m.codeProduit.toLowerCase().includes(termLower)
-        );
+        const normTerm = term.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        const tokens = normTerm.split(/\s+/).filter(Boolean);
+
+        const matched = MADAGASCAR_DATABASE.filter(m => {
+          const fullText = `${m.nomCommercial} ${m.dci} ${m.laboratoire} ${m.fabriquant} ${m.codeProduit} ${m.presentation}`
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+          return tokens.every(token => fullText.includes(token));
+        });
         setMadaResults(matched);
       }
     } else {
@@ -695,7 +699,7 @@ export default function App() {
                       onClick={() => {
                         setSearchQuery(h);
                         handleSearch(h);
-                        setIsSearchFocused(true);
+                        setIsSearchFocused(false);
                       }}
                       className="text-xs bg-slate-50 hover:bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200 transition-all cursor-pointer"
                     >
@@ -706,6 +710,177 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {/* Main Page Search Results (Displayed when searching or pressing Enter) */}
+          {searchQuery.trim().length > 0 && (
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs space-y-4" id="main-search-results">
+              <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <Search className="w-4 h-4 text-teal-600" />
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Résultats de recherche pour <span className="text-teal-700 font-extrabold">« {searchQuery.trim()} »</span>
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                  <span className="px-2.5 py-1 bg-slate-100 rounded-lg text-slate-700 font-bold">
+                    {madaResults.length + searchResults.length} résultat(s)
+                  </span>
+                </div>
+              </div>
+
+              {loading && madaResults.length === 0 && searchResults.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                  <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
+                  Recherche instantanée dans les bases ANSM & AMM...
+                </div>
+              ) : madaResults.length === 0 && searchResults.length === 0 ? (
+                <div className="p-5 text-center space-y-3 bg-gradient-to-b from-amber-50/50 to-white rounded-xl border border-amber-200/70">
+                  <div className="p-3 bg-amber-50 rounded-xl text-amber-900 max-w-md mx-auto space-y-1 border border-amber-200/80">
+                    <div className="flex items-center justify-center gap-1.5 font-bold text-xs text-amber-900">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Aucun résultat trouvé dans les registres officiels</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Le médicament ou la marque <span className="font-bold text-slate-900">« {searchQuery} »</span> ne figure pas dans les bases officielles sélectionnées.
+                    </p>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRunAiSearch(searchQuery)}
+                      className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 hover:from-teal-800 hover:to-emerald-800 text-white font-bold text-xs rounded-xl transition-all shadow-md flex items-center justify-center gap-2 mx-auto cursor-pointer group"
+                    >
+                      <Sparkles className="w-4 h-4 text-amber-300 animate-pulse group-hover:scale-110 transition-transform" />
+                      <span>Générer la fiche DCI & Résumé RCP par IA pour « {searchQuery} »</span>
+                    </button>
+                    <p className="text-[10px] text-slate-400 mt-1.5">
+                      Synthèse pharmacologique complète : Formes galéniques, dosages et résumé du RCP par IA.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Madagascar Results */}
+                  {madaResults.length > 0 && (
+                    <div className="border border-emerald-200/80 rounded-xl overflow-hidden bg-white shadow-2xs">
+                      <div className="px-4 py-2.5 bg-emerald-50/90 border-b border-emerald-200/80 flex items-center justify-between text-xs font-bold text-emerald-950">
+                        <span className="flex items-center gap-2">
+                          🇲🇬 Registre Officiel Madagascar — AMM ({madaResults.length})
+                        </span>
+                        <span className="text-[10px] text-emerald-800 font-semibold">
+                          Cliquer pour voir la fiche détaillée
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {madaResults.map((med, idx) => (
+                          <div
+                            key={`main-mada-${med.codeProduit}-${idx}`}
+                            onClick={() => {
+                              setSelectedMadaMed(med);
+                              setSelectedMed(null);
+                              setIsDrawerOpen(true);
+                            }}
+                            className="p-3.5 hover:bg-emerald-50/50 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-800 transition-colors">
+                                  {med.nomCommercial}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
+                                  🇲🇬 AMM Mada
+                                </span>
+                                {med.codeProduit && (
+                                  <span className="text-[10px] font-mono text-slate-400">
+                                    Ref #{med.codeProduit}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-600">
+                                <span className="font-semibold text-slate-800">DCI :</span> {med.dci}
+                              </p>
+                              <div className="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap pt-0.5">
+                                {med.presentation && (
+                                  <span>Présentation : <strong className="text-slate-700">{med.presentation}</strong></span>
+                                )}
+                                {med.laboratoire && (
+                                  <>
+                                    <span>•</span>
+                                    <span>Laboratoire : <strong className="text-slate-700">{med.laboratoire}</strong></span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-emerald-700 group-hover:translate-x-1 transition-all shrink-0" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ANSM France Results */}
+                  {searchResults.length > 0 && (
+                    <div className="border border-sky-200/80 rounded-xl overflow-hidden bg-white shadow-2xs">
+                      <div className="px-4 py-2.5 bg-sky-50/90 border-b border-sky-200/80 flex items-center justify-between text-xs font-bold text-sky-950">
+                        <span className="flex items-center gap-2">
+                          🇫🇷 Registre Officiel France — ANSM ({searchResults.length})
+                        </span>
+                        <span className="text-[10px] text-sky-800 font-semibold">
+                          Cliquer pour voir la fiche détaillée
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {searchResults.map((med, idx) => {
+                          const isGen = isLikelyGeneric(med.denomination);
+                          return (
+                            <div
+                              key={`main-ansm-${med.cis}-${idx}`}
+                              onClick={() => {
+                                setSelectedMadaMed(null);
+                                handleSelectMedicament(med);
+                                setIsDrawerOpen(true);
+                              }}
+                              className="p-3.5 hover:bg-sky-50/50 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-sky-800 transition-colors">
+                                    {med.denomination}
+                                  </span>
+                                  {isGen ? (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-200">
+                                      Générique
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200">
+                                      Princeps
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-mono text-slate-400">
+                                    CIS {med.cis}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600">
+                                  <span className="font-semibold text-slate-800">DCI / Composition :</span> {getSubstancesString(med)}
+                                </p>
+                                {med.titulaires && med.titulaires.length > 0 && (
+                                  <p className="text-[11px] text-slate-500">
+                                    Titulaire / Laboratoire : <strong className="text-slate-700">{med.titulaires[0]}</strong>
+                                  </p>
+                                )}
+                              </div>
+                              <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-sky-700 group-hover:translate-x-1 transition-all shrink-0" />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Inline AI Results Display */}
           {aiLoading && (
