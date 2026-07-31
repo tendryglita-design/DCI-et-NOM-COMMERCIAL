@@ -975,6 +975,7 @@ export default function App() {
         }}
         onOpenDoc={(cis, medName, type) => handleOpenDoc(cis, medName, type)}
         onOpenDocMada={(madaMed, type) => handleOpenDocForMada(madaMed, type)}
+        onRunAiSearch={(term) => handleRunAiSearch(term)}
       />
 
       {/* RCP / Notice Modal Overlay */}

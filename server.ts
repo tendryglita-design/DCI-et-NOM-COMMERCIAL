@@ -498,39 +498,61 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
 
     if (madaMed) {
       const isRcp = type === "R";
-      const docTitle = isRcp ? "Résumé des Caractéristiques du Produit (RCP - AMM Madagascar)" : "Notice d'information du Médicament (AMM Madagascar)";
+      const docTitle = isRcp ? "Résumé des Caractéristiques du Produit (RCP - Homologation AMM Madagascar)" : "Notice d'information du Médicament (AMM Madagascar)";
+      
+      const cleanDci = madaMed.dci ? madaMed.dci.toUpperCase() : "";
+
       const html = `
-        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6;">
-          <div style="border-bottom: 2px solid #059669; padding-bottom: 12px; margin-bottom: 20px;">
-            <div style="display: flex; align-items: center; justify-between; gap: 8px;">
-              <span style="font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.5px;">🇲🇬 Registre Officiel Agence du Médicament de Madagascar</span>
-              <span style="font-size: 11px; background-color: #ecfdf5; color: #047857; padding: 2px 8px; border-radius: 9999px; border: 1px solid #a7f3d0; font-weight: 600;">AMM N° ${madaMed.codeProduit}</span>
+        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6; max-width: 800px; margin: 0 auto;">
+          
+          <div style="border-bottom: 2px solid #059669; padding-bottom: 14px; margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <span style="font-size: 11px; font-weight: 800; color: #059669; text-transform: uppercase; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 4px;">
+                🇲🇬 Registre Officiel Agence du Médicament de Madagascar
+              </span>
+              <span style="font-size: 11px; background-color: #ecfdf5; color: #047857; padding: 3px 10px; border-radius: 9999px; border: 1px solid #a7f3d0; font-weight: 700;">
+                AMM N° ${madaMed.codeProduit}
+              </span>
             </div>
             <h1 style="font-size: 20px; font-weight: 800; color: #0f172a; margin: 8px 0 4px 0;">${madaMed.nomCommercial}</h1>
-            <p style="font-size: 13px; color: #475569; margin: 0; font-weight: 600;">DCI : ${madaMed.dci}</p>
+            <p style="font-size: 13px; color: #047857; margin: 0; font-weight: 700;">DCI : ${cleanDci}</p>
           </div>
 
           <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 14px; border-radius: 10px; margin-bottom: 24px; font-size: 12.5px; color: #166534; line-height: 1.5;">
-            <strong>Information Homologuée AMM :</strong> Ce document récapitule les données officielles d'enregistrement de la spécialité enregistrée auprès de la Direction de la Pharmacie et des Laboratoires (DPL) / Agence du Médicament de Madagascar.
+            <strong>Information Registre Officiel :</strong> ${docTitle}. Document récapitulatif des données d'homologation AMM délivrée par l'Agence du Médicament de Madagascar.
           </div>
 
-          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">1. DÉNOMINATION DU MÉDICAMENT ET DCI</h2>
-          <p style="font-size: 13.5px; margin-bottom: 16px;"><strong>Dénomination commerciale :</strong> ${madaMed.nomCommercial}<br/><strong>Substance(s) Active(s) (DCI) :</strong> ${madaMed.dci}</p>
+          <!-- Section 1 -->
+          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">1. DÉNOMINATION DU MÉDICAMENT ET MOLECULE DCI</h2>
+          <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
+            <strong>Dénomination commerciale :</strong> ${madaMed.nomCommercial}<br/>
+            <strong>DCI / Substance(s) Active(s) :</strong> ${madaMed.dci}
+          </p>
 
-          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">2. FORME PHARMACEUTIQUE ET CONDITIONNEMENT</h2>
-          <p style="font-size: 13.5px; margin-bottom: 16px;"><strong>Présentation enregistrée :</strong> ${madaMed.presentation}</p>
+          <!-- Section 2 -->
+          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">2. FORME PHARMACEUTIQUE ET CONDITIONNEMENT</h2>
+          <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
+            <strong>Présentation enregistrée :</strong> ${madaMed.presentation}
+          </p>
 
-          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">3. TITULAIRE DE L'AMM ET FABRICANT</h2>
-          <ul style="font-size: 13.5px; margin-bottom: 16px; padding-left: 20px;">
-            <li style="margin-bottom: 4px;"><strong>Laboratoire Demandeur / Exploitant :</strong> ${madaMed.laboratoire}</li>
+          <!-- Section 3 -->
+          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">3. TITULAIRE DE L'AMM ET FABRICANT</h2>
+          <ul style="font-size: 13px; margin-bottom: 16px; color: #334155; padding-left: 20px;">
+            <li style="margin-bottom: 4px;"><strong>Laboratoire Demandeur / Titulaire :</strong> ${madaMed.laboratoire}</li>
             <li><strong>Fabricant / Site de Production :</strong> ${madaMed.fabriquant}</li>
           </ul>
 
-          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">4. INDICATIONS THERAPEUTIQUES ET PHARMACOLOGIE</h2>
-          <p style="font-size: 13.5px; margin-bottom: 16px;">Spécialité pharmaceutique autorisée sur le territoire national malagasy pour l'administration selon la DCI <strong>${madaMed.dci}</strong>. Veuillez vous référer à la prescription médicale et aux recommandations d'utilisation figurant sur l'emballage secondaire.</p>
+          <!-- Section 4 -->
+          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">4. INDICATIONS THERAPEUTIQUES ET PHARMACOLOGIE</h2>
+          <p style="font-size: 13px; margin-bottom: 12px; color: #334155;">
+            Spécialité pharmaceutique autorisée pour l'administration selon la DCI <strong>${madaMed.dci}</strong>. Veuillez vous référer à la prescription médicale et aux recommandations d'utilisation figurant sur l'emballage secondaire.
+          </p>
 
-          <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 10px;">5. CONSERVATION ET PRECAUTIONS</h2>
-          <p style="font-size: 13.5px; margin-bottom: 16px;">Conserver à l'abri de la chaleur et de l'humidité à une température inférieure à 30°C. Tenir hors de la portée des enfants.</p>
+          <!-- Section 5 -->
+          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">5. CONSERVATION ET PRECAUTIONS DE STOCKAGE</h2>
+          <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
+            Conserver à l'abri de la chaleur et de l'humidité à une température ne dépassant pas 30°C. Tenir hors de la vue et de la portée des enfants.
+          </p>
         </div>
       `;
 

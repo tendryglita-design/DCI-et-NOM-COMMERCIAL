@@ -55,6 +55,7 @@ interface MedicationDrawerProps {
   onSelectAlternative: (med: Medicament) => void;
   onOpenDoc: (cis: string, medName: string, type: "R" | "N") => void;
   onOpenDocMada: (madaMed: MadagascarMedicament, type: "R" | "N") => void;
+  onRunAiSearch?: (term: string) => void;
 }
 
 export function MedicationDrawer({
@@ -66,7 +67,8 @@ export function MedicationDrawer({
   loadingGroup,
   onSelectAlternative,
   onOpenDoc,
-  onOpenDocMada
+  onOpenDocMada,
+  onRunAiSearch
 }: MedicationDrawerProps) {
   // Lock body scroll when drawer is open
   useEffect(() => {
@@ -228,7 +230,7 @@ export function MedicationDrawer({
 
                   {/* Document Action Box */}
                   <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-                    <span className="text-xs font-bold text-slate-800 block">Notices & Fiches Techniques</span>
+                    <span className="text-xs font-bold text-slate-800 block">Notices & Fiches Techniques Homologuées</span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
