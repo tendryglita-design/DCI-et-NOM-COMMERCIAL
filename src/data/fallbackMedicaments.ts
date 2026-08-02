@@ -118,7 +118,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234101",
+    cis: "67058605",
     denomination: "EFFERALGAN 1 g, comprimé effervescent",
     groupe_generique_id: 1,
     compositions: [{ denomination_substance: "PARACÉTAMOL", dosage_substance: "1000 mg", designation_element_pharmaceutique: "comprimé effervescent" }],
@@ -127,7 +127,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234102",
+    cis: "61208034",
     denomination: "EFFERALGAN 500 mg, comprimé",
     groupe_generique_id: 2,
     compositions: [{ denomination_substance: "PARACÉTAMOL", dosage_substance: "500 mg", designation_element_pharmaceutique: "comprimé" }],
@@ -136,7 +136,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234103",
+    cis: "61994801",
     denomination: "DAFALGAN 1 g, comprimé pelliculé",
     groupe_generique_id: 1,
     compositions: [{ denomination_substance: "PARACÉTAMOL", dosage_substance: "1000 mg" }],
@@ -145,7 +145,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234104",
+    cis: "69260655",
     denomination: "ABILIFY 10 mg (ABLEPT / ARIPIPRAZOLE), comprimé",
     groupe_generique_id: 15,
     compositions: [{ denomination_substance: "ARIPIPRAZOLE", dosage_substance: "10 mg" }],
@@ -154,7 +154,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234105",
+    cis: "66089309",
     denomination: "SYNTOCINON 5 UI/ml (SYXTEN / OXYTOCINE), solution injectable",
     groupe_generique_id: 16,
     compositions: [{ denomination_substance: "OXYTOCINE", dosage_substance: "5 UI" }],
@@ -163,7 +163,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234106",
+    cis: "60905141",
     denomination: "ZOVIRAX 200 mg (ACIVIR / ACICLOVIR DENK), comprimé",
     groupe_generique_id: 17,
     compositions: [{ denomination_substance: "ACICLOVIR", dosage_substance: "200 mg" }],
@@ -172,7 +172,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234107",
+    cis: "60228800",
     denomination: "AMOXICILLINE / ACIDE CLAVULANIQUE (AMFOCIN / AUGMENTIN) 1 g / 125 mg, comprimé pelliculé",
     groupe_generique_id: 18,
     compositions: [{ denomination_substance: "AMOXICILLINE TRIHYDRATE", dosage_substance: "1000 mg" }, { denomination_substance: "ACIDE CLAVULANIQUE", dosage_substance: "125 mg" }],
@@ -181,7 +181,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234108",
+    cis: "66522511",
     denomination: "AMLODIPINE 5 mg (AMADAY / AMLOGARD / AMLOPRES), comprimé",
     groupe_generique_id: 19,
     compositions: [{ denomination_substance: "AMLODIPINE BESILATE", dosage_substance: "5 mg" }],
@@ -190,7 +190,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234109",
+    cis: "66522528",
     denomination: "AMLODIPINE 10 mg (AMADAY / AMLOGARD / AMLOPRES), comprimé",
     groupe_generique_id: 19,
     compositions: [{ denomination_substance: "AMLODIPINE BESILATE", dosage_substance: "10 mg" }],
@@ -199,7 +199,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234110",
+    cis: "64966601",
     denomination: "ZENTEL 400 mg (ALBENDAZOLE / ALBAZOL), comprimé à croquer",
     groupe_generique_id: 20,
     compositions: [{ denomination_substance: "ALBENDAZOLE", dosage_substance: "400 mg" }],
@@ -208,7 +208,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234111",
+    cis: "60814981",
     denomination: "AMAREL 2 mg (GLIMEPIRIDE DENK), comprimé",
     groupe_generique_id: 21,
     compositions: [{ denomination_substance: "GLIMEPIRIDE", dosage_substance: "2 mg" }],
@@ -217,7 +217,7 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     etat_commercialisation: "Commercialisée"
   },
   {
-    cis: "60234112",
+    cis: "60281206",
     denomination: "GLUCOPHAGE 500 mg (METFORMINE DENK), comprimé pelliculé",
     groupe_generique_id: 22,
     compositions: [{ denomination_substance: "METFORMINE CHLORHYDRATE", dosage_substance: "500 mg" }],

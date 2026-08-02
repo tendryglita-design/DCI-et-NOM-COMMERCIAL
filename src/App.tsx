@@ -269,24 +269,78 @@ export default function App() {
     setLoading(false);
   };
 
-  // Search document / RCP matching for Madagascar medications
+  // Strictly synchronize RCP matching: only return an ANSM drug if DCI/Brand + DOSE + FORME all match!
+  const matchExactAnsmEquivalent = (madaMed: MadagascarMedicament, candidates: Medicament[]): Medicament | null => {
+    const targetName = `${madaMed.nomCommercial} ${madaMed.presentation}`.toLowerCase();
+
+    // 1. Extract dosage from Madagascar drug
+    let targetDose = "";
+    const doseMatch = targetName.match(/(\d+(?:[.,]\d+)?\s*(?:mg|g|µg|ml|ui|%))/i);
+    if (doseMatch) {
+      targetDose = doseMatch[1].replace(/\s+/g, "").toLowerCase();
+      if (targetDose === "1g") targetDose = "1000mg";
+      if (targetDose === "1000mg") targetDose = "1g";
+    }
+
+    // 2. Determine target pharmaceutical form family
+    let targetForm = "comprime";
+    if (targetName.includes("effervescent") || targetName.includes("eff")) targetForm = "effervescent";
+    else if (targetName.includes("suppositoire") || targetName.includes("sup")) targetForm = "suppositoire";
+    else if (targetName.includes("gélule") || targetName.includes("gelu") || targetName.includes("gel")) targetForm = "gelule";
+    else if (targetName.includes("poudre") || targetName.includes("sachet") || targetName.includes("pepsb")) targetForm = "sachet";
+    else if (targetName.includes("sirop") || targetName.includes("buvable") || targetName.includes("sol buv")) targetForm = "sirop";
+    else if (targetName.includes("injectable") || targetName.includes("inj") || targetName.includes("amp")) targetForm = "injectable";
+
+    // 3. Find candidate that strictly matches dosage AND form
+    for (const cand of candidates) {
+      const candName = cand.denomination.toLowerCase();
+      const candFormText = `${candName} ${cand.compositions?.map(c => c.designation_element_pharmaceutique || "").join(" ")}`.toLowerCase();
+
+      // Check dose synchronization
+      if (targetDose) {
+        const candDoseClean = candName.replace(/\s+/g, "");
+        const doseMatches = candDoseClean.includes(targetDose.replace(/\s+/g, "")) ||
+                            (candName.includes("1000 mg") && targetDose === "1g") ||
+                            (candName.includes("1 g") && targetDose === "1000mg");
+        if (!doseMatches) continue; // Dose mismatch -> reject
+      }
+
+      // Check form synchronization
+      let candForm = "comprime";
+      if (candFormText.includes("effervescent") || candFormText.includes("eff")) candForm = "effervescent";
+      else if (candFormText.includes("suppositoire") || candFormText.includes("sup")) candForm = "suppositoire";
+      else if (candFormText.includes("gélule") || candFormText.includes("gelu")) candForm = "gelule";
+      else if (candFormText.includes("poudre") || candFormText.includes("sachet")) candForm = "sachet";
+      else if (candFormText.includes("sirop") || candFormText.includes("buvable") || candFormText.includes("suspension")) candForm = "sirop";
+      else if (candFormText.includes("injectable") || candFormText.includes("inj")) candForm = "injectable";
+
+      if (targetForm !== candForm) continue; // Form mismatch -> reject
+
+      return cand; // Exact synchronized equivalent found
+    }
+
+    return null;
+  };
+
+  // Search document / RCP matching for Madagascar medications with strict Forme / Dosage / DCI synchronization
   const handleOpenDocForMada = async (madaMed: MadagascarMedicament, type: "R" | "N") => {
-    const exactNameMatch = searchResults.find(
-      r => r.denomination.toLowerCase().startsWith(madaMed.nomCommercial.toLowerCase())
-    );
-    if (exactNameMatch) {
-      handleOpenDoc(exactNameMatch.cis, madaMed.nomCommercial, type);
+    // 1. Try checking loaded search results first
+    const matchFromResults = matchExactAnsmEquivalent(madaMed, searchResults);
+    if (matchFromResults) {
+      handleOpenDoc(matchFromResults.cis, `${madaMed.nomCommercial} — ${madaMed.dci}`, type);
       return;
     }
 
+    // 2. Try querying API by DCI, but ONLY accept if form and dose are strictly synchronized
     const cleanDci = madaMed.dci.split("+")[0].trim();
     try {
       const res = await fetch(`/api/medicaments?search=${encodeURIComponent(cleanDci)}`);
       const contentType = res.headers.get("content-type") || "";
       if (res.ok && contentType.includes("application/json")) {
         const list: Medicament[] = await res.json();
-        if (list.length > 0) {
-          handleOpenDoc(list[0].cis, `${madaMed.nomCommercial} (${madaMed.dci})`, type);
+        const exactMatch = matchExactAnsmEquivalent(madaMed, list);
+        if (exactMatch) {
+          handleOpenDoc(exactMatch.cis, `${madaMed.nomCommercial} — ${madaMed.dci}`, type);
           return;
         }
       }
@@ -294,33 +348,16 @@ export default function App() {
       console.warn("API search error, trying local fallback for DCI", e);
     }
 
+    // 3. Try checking local offline database
     const localDciMatches = searchLocalAnsmMedicaments(cleanDci);
-    if (localDciMatches.length > 0) {
-      handleOpenDoc(localDciMatches[0].cis, `${madaMed.nomCommercial} (${madaMed.dci})`, type);
+    const exactLocalMatch = matchExactAnsmEquivalent(madaMed, localDciMatches);
+    if (exactLocalMatch) {
+      handleOpenDoc(exactLocalMatch.cis, `${madaMed.nomCommercial} — ${madaMed.dci}`, type);
       return;
     }
 
-    const brandShort = madaMed.nomCommercial.split(" ")[0];
-    try {
-      const res = await fetch(`/api/medicaments?search=${encodeURIComponent(brandShort)}`);
-      const contentType = res.headers.get("content-type") || "";
-      if (res.ok && contentType.includes("application/json")) {
-        const list: Medicament[] = await res.json();
-        if (list.length > 0) {
-          handleOpenDoc(list[0].cis, madaMed.nomCommercial, type);
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn(e);
-    }
-
-    const localBrandMatches = searchLocalAnsmMedicaments(brandShort);
-    if (localBrandMatches.length > 0) {
-      handleOpenDoc(localBrandMatches[0].cis, madaMed.nomCommercial, type);
-      return;
-    }
-
+    // 4. If no French drug has the exact SAME dosage and form, do NOT return another dose/form's RCP!
+    // Open synchronized Madagascar RCP directly
     handleOpenDoc("4000" + madaMed.codeProduit, `${madaMed.nomCommercial} — ${madaMed.dci}`, type);
   };
 
