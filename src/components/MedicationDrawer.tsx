@@ -13,9 +13,13 @@ import {
   ShieldCheck, 
   Pill,
   ExternalLink,
-  ChevronRight
+  ChevronRight,
+  ChevronDown,
+  Image as ImageIcon,
+  ZoomIn
 } from "lucide-react";
 import { MadagascarMedicament } from "../data/madagascarMedicaments";
+import { getMedicamentPhotos, MedicamentPhoto } from "../data/medicamentImages";
 
 interface Composition {
   designation_element_pharmaceutique?: string;
@@ -70,6 +74,15 @@ export function MedicationDrawer({
   onOpenDocMada,
   onRunAiSearch
 }: MedicationDrawerProps) {
+  const [isPhotosOpen, setIsPhotosOpen] = React.useState(false);
+  const [previewPhoto, setPreviewPhoto] = React.useState<MedicamentPhoto | null>(null);
+
+  // Reset dropdown & preview state when switching medications or closing drawer
+  useEffect(() => {
+    setIsPhotosOpen(false);
+    setPreviewPhoto(null);
+  }, [selectedMed?.cis, selectedMadaMed?.codeProduit, isOpen]);
+
   // Lock body scroll when drawer is open
   useEffect(() => {
     if (isOpen) {
@@ -85,17 +98,25 @@ export function MedicationDrawer({
   // Handle escape key press
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
+      if (e.key === "Escape") {
+        if (previewPhoto) {
+          setPreviewPhoto(null);
+        } else if (isOpen) {
+          onClose();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, previewPhoto]);
 
   if (!isOpen || (!selectedMed && !selectedMadaMed)) return null;
 
   const isMada = Boolean(selectedMadaMed);
+  const productPhotos = getMedicamentPhotos({
+    codeProduit: selectedMadaMed?.codeProduit,
+    name: selectedMadaMed?.nomCommercial ?? selectedMed?.denomination,
+  });
 
   // Helper to test generic keywords
   const isLikelyGeneric = (name: string) => {
@@ -153,16 +174,11 @@ export function MedicationDrawer({
                       ? "bg-white/20 text-emerald-50 border-white/30" 
                       : "bg-white/20 text-sky-50 border-white/30"
                   }`}>
-                    {isMada ? "🇲🇬 AMM Madagascar" : "🇫🇷 ANSM France"}
+                    {isMada ? "🇲🇬 Registre Madagascar" : "🇫🇷 ANSM France"}
                   </span>
                   {selectedMed && (
                     <span className="text-[10px] font-mono text-sky-100">
                       CIS : {selectedMed.cis}
-                    </span>
-                  )}
-                  {selectedMadaMed && (
-                    <span className="text-[10px] font-mono text-emerald-100">
-                      Code : {selectedMadaMed.codeProduit}
                     </span>
                   )}
                 </div>
@@ -184,6 +200,85 @@ export function MedicationDrawer({
 
             {/* Scrollable Content Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-slate-50/50">
+              {/* PRODUCT PHOTOS DROPDOWN (when available) */}
+              {productPhotos.length > 0 && (
+                <div className="bg-white rounded-2xl border border-emerald-200/90 shadow-2xs overflow-hidden" id="product-photos-dropdown">
+                  <button
+                    type="button"
+                    onClick={() => setIsPhotosOpen(prev => !prev)}
+                    aria-expanded={isPhotosOpen}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 bg-emerald-50/60 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
+                    id="product-photos-toggle"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                        <ImageIcon className="w-4 h-4 text-emerald-700" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-slate-900 block">
+                          Photos du produit ({productPhotos.length})
+                        </span>
+                        <span className="text-[11px] text-slate-500 block truncate">
+                          {isPhotosOpen ? "Cliquer pour replier les photos" : "Cliquer pour afficher les photos originales"}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-emerald-700 shrink-0 transition-transform duration-200 ${
+                        isPhotosOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {isPhotosOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="overflow-hidden border-t border-emerald-100"
+                      >
+                        <div className="p-4 space-y-4 bg-white">
+                          {productPhotos.map((photo, idx) => (
+                            <div
+                              key={photo.label}
+                              className="rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden"
+                            >
+                              <div className="relative bg-white p-2 flex items-center justify-center">
+                                <img
+                                  src={photo.src}
+                                  alt={photo.alt}
+                                  className="max-w-full max-h-80 w-auto h-auto object-contain block mx-auto"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewPhoto(photo)}
+                                  className="absolute top-2 right-2 p-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-900 text-white shadow-xs transition-colors cursor-pointer"
+                                  title="Afficher l'image originale en grand"
+                                >
+                                  <ZoomIn className="w-4 h-4" />
+                                </button>
+                              </div>
+                              <div className="px-3 py-2 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                                <span className="font-medium truncate">{photo.label}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewPhoto(photo)}
+                                  className="text-emerald-700 hover:text-emerald-800 font-semibold shrink-0 cursor-pointer"
+                                >
+                                  Original #{idx + 1}
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+
               {/* MADAGASCAR DETAILS */}
               {selectedMadaMed && (
                 <div className="space-y-5">
@@ -219,12 +314,12 @@ export function MedicationDrawer({
 
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                       <span className="text-[11px] font-semibold text-slate-400 block mb-1 flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-slate-500" /> Enregistrement AMM
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Référencement National
                       </span>
                       <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 mb-1">
-                        Enregistré AMM Madagascar
+                        Référencé — Madagascar
                       </span>
-                      <span className="text-[11px] font-mono text-slate-600 block">Code : {selectedMadaMed.codeProduit}</span>
+                      <span className="text-[11px] text-slate-600 block">Direction de la Pharmacie et du Médicament</span>
                     </div>
                   </div>
 
@@ -455,6 +550,39 @@ export function MedicationDrawer({
               </button>
             </div>
           </motion.div>
+
+          {/* Original Full-Size Image Lightbox */}
+          {previewPhoto && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setPreviewPhoto(null)}
+              id="photo-lightbox-overlay"
+            >
+              <div
+                className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-3 text-xs">
+                  <span className="font-medium truncate">{previewPhoto.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPhoto(null)}
+                    className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                    title="Fermer l'aperçu"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-3 bg-white overflow-auto flex items-center justify-center">
+                  <img
+                    src={previewPhoto.src}
+                    alt={previewPhoto.alt}
+                    className="max-w-full max-h-[80vh] w-auto h-auto object-contain block"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </AnimatePresence>

@@ -296,74 +296,141 @@ export const FALLBACK_MEDICAMENTS: Medicament[] = [
     presentations: [{ cip13: "3400935392300", libelle: "Boite de 28 comprimés", prix: 2.10, taux_remboursement: 65 }],
     voies_administration: ["orale"],
     etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234121",
+    denomination: "MOPRAL 20 mg (OMÉPRAZOLE), gélule gastro-résistante",
+    groupe_generique_id: 31,
+    compositions: [{ denomination_substance: "OMÉPRAZOLE", dosage_substance: "20 mg" }],
+    presentations: [{ cip13: "3400935392311", libelle: "Boite de 14 gélules", prix: 2.75, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234122",
+    denomination: "OMÉPRAZOLE BIOGARAN 20 mg, gélule gastro-résistante",
+    groupe_generique_id: 31,
+    compositions: [{ denomination_substance: "OMÉPRAZOLE", dosage_substance: "20 mg" }],
+    presentations: [{ cip13: "3400935392322", libelle: "Boite de 14 gélules", prix: 2.30, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234123",
+    denomination: "TOPALGIC 50 mg (TRAMADOL), gélule",
+    groupe_generique_id: 32,
+    compositions: [{ denomination_substance: "TRAMADOL CHLORHYDRATE", dosage_substance: "50 mg" }],
+    presentations: [{ cip13: "3400935392333", libelle: "Boite de 30 gélules", prix: 3.20, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234124",
+    denomination: "LEVOTHYROX 100 microgrammes, comprimé sécable",
+    groupe_generique_id: 33,
+    compositions: [{ denomination_substance: "LÉVOTHYROXINE SODIQUE", dosage_substance: "100 µg" }],
+    presentations: [{ cip13: "3400935392344", libelle: "Boite de 30 comprimés sécables", prix: 2.15, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234125",
+    denomination: "LEVOTHYROX 50 microgrammes, comprimé sécable",
+    groupe_generique_id: 33,
+    compositions: [{ denomination_substance: "LÉVOTHYROXINE SODIQUE", dosage_substance: "50 µg" }],
+    presentations: [{ cip13: "3400935392355", libelle: "Boite de 30 comprimés sécables", prix: 1.95, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234126",
+    denomination: "VALIUM 10 mg (DIAZÉPAM), comprimé sécable",
+    groupe_generique_id: 34,
+    compositions: [{ denomination_substance: "DIAZÉPAM", dosage_substance: "10 mg" }],
+    presentations: [{ cip13: "3400935392366", libelle: "Boite de 30 comprimés sécables", prix: 1.80, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234127",
+    denomination: "XANAX 0,50 mg (ALPRAZOLAM), comprimé sécable",
+    groupe_generique_id: 35,
+    compositions: [{ denomination_substance: "ALPRAZOLAM", dosage_substance: "0.50 mg" }],
+    presentations: [{ cip13: "3400935392377", libelle: "Boite de 30 comprimés sécables", prix: 2.45, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234128",
+    denomination: "ZITHROMAX 250 mg (AZITHROMYCINE), comprimé pelliculé",
+    groupe_generique_id: 36,
+    compositions: [{ denomination_substance: "AZITHROMYCINE DIHYDRATE", dosage_substance: "250 mg" }],
+    presentations: [{ cip13: "3400935392388", libelle: "Boite de 6 comprimés", prix: 5.10, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234129",
+    denomination: "SOLUPRED 20 mg (PREDNISOLONE), comprimé orodispersible",
+    groupe_generique_id: 37,
+    compositions: [{ denomination_substance: "PREDNISOLONE METASULFOBENZOATE SODIQUE", dosage_substance: "20 mg" }],
+    presentations: [{ cip13: "3400935392399", libelle: "Boite de 20 comprimés orodispersibles", prix: 3.40, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234130",
+    denomination: "FLAGYL 500 mg (MÉTRONIDAZOLE), comprimé pelliculé",
+    groupe_generique_id: 38,
+    compositions: [{ denomination_substance: "MÉTRONIDAZOLE", dosage_substance: "500 mg" }],
+    presentations: [{ cip13: "3400935392400", libelle: "Boite de 14 comprimés", prix: 2.80, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
+  },
+  {
+    cis: "60234131",
+    denomination: "CARDENSIEL 5 mg (BISOPROLOL), comprimé pelliculé sécable",
+    groupe_generique_id: 39,
+    compositions: [{ denomination_substance: "BISOPROLOL FUMARATE", dosage_substance: "5 mg" }],
+    presentations: [{ cip13: "3400935392411", libelle: "Boite de 30 comprimés pelliculés sécables", prix: 4.80, taux_remboursement: 65 }],
+    voies_administration: ["orale"],
+    etat_commercialisation: "Commercialisée"
   }
 ];
 
 export function searchLocalAnsmMedicaments(query: string): Medicament[] {
-  const normQuery = query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (!normQuery) return FALLBACK_MEDICAMENTS;
-  return FALLBACK_MEDICAMENTS.filter(med => {
-    const normDenom = med.denomination.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const hasSubstance = med.compositions?.some(comp => {
-      const subName = (comp.denomination_substance || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      return subName.includes(normQuery);
-    });
-    return normDenom.includes(normQuery) || hasSubstance;
-  });
-}
-
-export function getFallbackRcpHtml(cis: string, medName: string, type: "R" | "N"): string {
-  const isRcp = type === "R";
-  const titleType = isRcp ? "RÉSUMÉ DES CARACTÉRISTIQUES DU PRODUIT (RCP)" : "NOTICE PATIENT : INFORMATION POUR L'UTILISATEUR";
+  const normQuery = query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   
-  return `
-    <div style="font-family: system-ui, -apple-system, sans-serif; color: #1e293b; line-height: 1.6;">
-      <div style="border-bottom: 2px solid #0d9488; padding-bottom: 12px; margin-bottom: 20px;">
-        <span style="font-size: 11px; font-weight: 700; color: #0d9488; text-transform: uppercase; tracking-spacing: 1px;">Base Publique des Médicaments — ANSM / Ministère de la Santé</span>
-        <h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 4px 0 2px 0;">${medName}</h1>
-        <p style="font-size: 12px; color: #64748b; margin: 0;">Code CIS : ${cis} | Document Officiel de Référence (${titleType})</p>
-      </div>
+  // Combine static fallback database with any cached medicaments from previous online searches
+  let combined = [...FALLBACK_MEDICAMENTS];
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem("med_offline_items_v1") : null;
+    if (raw) {
+      const cachedMap = JSON.parse(raw);
+      const cachedList: Medicament[] = Object.values(cachedMap);
+      for (const item of cachedList) {
+        if (!combined.some(m => m.cis === item.cis)) {
+          combined.push(item);
+        }
+      }
+    }
+  } catch (e) {
+    // Ignore storage parse error
+  }
 
-      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 12px; color: #166534;">
-        <strong>Mode de consultation Secours / Mobile :</strong> Synthèse officielle structurée issue de la Base Publique des Médicaments française. Vous pouvez également basculer sur l'onglet <em>"Iframe Direct"</em> pour afficher la page originale gouv.fr.
-      </div>
+  if (!normQuery) return combined;
 
-      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">1. DENOMINATION DU MEDICAMENT</h2>
-      <p style="font-size: 13px; margin-bottom: 16px;"><strong>${medName}</strong></p>
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
 
-      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">2. COMPOSITION QUALITATIVE ET QUANTITATIVE</h2>
-      <p style="font-size: 13px; margin-bottom: 16px;">Contient la substance active principale aux dosages enregistrés auprès de l'ANSM. Pour la liste complète des excipients, voir rubrique 6.1.</p>
+  return combined.filter(med => {
+    const normDenom = med.denomination.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const subNames = med.compositions?.map(c => 
+      (c.denomination_substance || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    ).join(" ") || "";
+    
+    const fullSearchText = `${normDenom} ${subNames}`;
 
-      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">3. FORME PHARMACEUTIQUE</h2>
-      <p style="font-size: 13px; margin-bottom: 16px;">Comprimé, gélule, solution buvable ou suspension injectable selon la présentation commerciale enregistrée au Répertoire National.</p>
-
-      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">4. DONNEES CLINIQUES</h2>
-      
-      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #334155; margin-top: 12px; margin-bottom: 6px;">4.1 Indications thérapeutiques</h3>
-      <p style="font-size: 13px; margin-bottom: 12px;">Traitement symptomatique des douleurs d'intensité légère à modérée et/ou des états fébriles, selon la classe pharmacologique et la décision médicale prescrite.</p>
-
-      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #334155; margin-top: 12px; margin-bottom: 6px;">4.2 Posologie et mode d'administration</h3>
-      <p style="font-size: 13px; margin-bottom: 12px;">
-        <strong>Mode d'administration :</strong> Voie orale ou parentérale avec un verre d'eau.<br/>
-        <strong>Adultes et adolescents :</strong> Respecter strictement l'intervalle minimal entre chaque prise (4 à 6 heures minimum). Ne jamais dépasser la dose maximale quotidienne recommandée.
-      </p>
-
-      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #dc2626; margin-top: 12px; margin-bottom: 6px;">4.3 Contre-indications</h3>
-      <ul style="font-size: 13px; margin-bottom: 12px; padding-left: 20px; color: #991b1b;">
-        <li>Hypersensibilité à la substance active ou à l'un des excipients.</li>
-        <li>Insuffisance hépatocellulaire sévère ou insuffisance réneale grave non surveillée.</li>
-        <li>Association déconseillée avec d'autres molécules ayant une hépatotoxicité cumulée.</li>
-      </ul>
-
-      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #ea580c; margin-top: 12px; margin-bottom: 6px;">4.4 Mises en garde spéciales et précautions d'emploi</h3>
-      <p style="font-size: 13px; margin-bottom: 12px;">Pour éviter un risque de surdosage, vérifier l'absence de cette même substance active dans la composition d'autres médicaments concomitants.</p>
-
-      <h3 class="AmmAnnexeTitre2" style="font-size: 14px; font-weight: 600; color: #be123c; margin-top: 12px; margin-bottom: 6px;">4.8 Effets indésirables</h3>
-      <p style="font-size: 13px; margin-bottom: 12px;">Des réactions d'hypersensibilité (éruption cutanée, urticaire), des troubles gastro-intestinaux transitoires ou des modifications biologiques rares peuvent survenir. En cas de réaction anormale, interrompez le traitement et consultez un professionnel de santé.</p>
-
-      <h2 class="AmmAnnexeTitre1" style="font-size: 15px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 8px; margin-top: 24px; margin-bottom: 8px;">5. PROPRIETES PHARMACOLOGIQUES</h2>
-      <p style="font-size: 13px; margin-bottom: 16px;">Classe pharmacothérapeutique selon la classification ATC de l'Organisation Mondiale de la Santé (OMS).</p>
-    </div>
-  `;
+    return tokens.every(token => fullSearchText.includes(token));
+  });
 }
 

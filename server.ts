@@ -485,218 +485,26 @@ app.get("/api/generiques/:id", async (req, res) => {
   res.json(groupMeds);
 });
 
-// Helper to extract pharmaceutical form and dosage from drug denomination
-function parseDrugFormAndDosage(medName: string, activeSubstance?: string) {
-  const lower = medName.toLowerCase();
-  
-  // 1. Extract dosage (e.g. 1000 mg, 1 g, 500 mg, 150 mg, 250 mg, 300 mg, 80 mg, 10 mg, 400 mg, etc.)
-  let dosage = "";
-  const doseMatch = medName.match(/(\d+(?:[.,]\d+)?\s*(?:mg|g|µg|ml|ui|%))/i);
-  if (doseMatch) {
-    dosage = doseMatch[1].trim();
-    if (/^1\s*g$/i.test(dosage)) dosage = "1000 mg (1 g)";
-  } else {
-    dosage = "Dosage standard selon AMM";
-  }
-
-  // 2. Extract pharmaceutical form and route
-  let forme = "Comprimé / Forme orale";
-  let voie = "orale";
-  let adminAdvice = "Avaler le comprimé avec un verre d'eau. Respecter l'intervalle d'au moins 4 à 6 heures entre deux prises.";
-
-  if (lower.includes("effervescent") || lower.includes("eff")) {
-    forme = "Comprimé effervescent";
-    voie = "orale";
-    adminAdvice = "Dissoudre complètement le comprimé dans un grand verre d'eau avant de boire la solution.";
-  } else if (lower.includes("suppositoire") || lower.includes("sup")) {
-    forme = "Suppositoire";
-    voie = "rectale";
-    adminAdvice = "Voie rectale exclusive. Insérer le suppositoire dans le rectum. Réserver au dosage adapté à l'âge et au poids du patient.";
-  } else if (lower.includes("gélule") || lower.includes("gelu")) {
-    forme = "Gélule";
-    voie = "orale";
-    adminAdvice = "Avaler la gélule avec un grand verre d'eau, sans l'ouvrir ni la croquer.";
-  } else if (lower.includes("pelliculé") || lower.includes("pell")) {
-    forme = "Comprimé pelliculé";
-    voie = "orale";
-    adminAdvice = "Avaler le comprimé pelliculé avec un verre d'eau. Peut être pris au cours ou en dehors des repas.";
-  } else if (lower.includes("croquer")) {
-    forme = "Comprimé à croquer";
-    voie = "orale";
-    adminAdvice = "Croquer complètement le comprimé avant de l'avaler, éventuellement suivi d'un verre d'eau.";
-  } else if (lower.includes("dispersible") || lower.includes("disp")) {
-    forme = "Comprimé dispersible";
-    voie = "orale";
-    adminAdvice = "Dissoudre le comprimé dans un peu d'eau avant absorption ou avaler avec de l'eau.";
-  } else if (lower.includes("poudre") || lower.includes("sachet") || lower.includes("pepsb")) {
-    forme = "Poudre pour solution buvable en sachet";
-    voie = "orale";
-    adminAdvice = "Verser le contenu du sachet dans un verre d'eau, bien mélanger et boire immédiatement.";
-  } else if (lower.includes("sirop") || lower.includes("buvable") || lower.includes("sol buv") || lower.includes("suspension")) {
-    forme = "Solution / Suspension buvable";
-    voie = "orale";
-    adminAdvice = "Utiliser le dispositif de mesure fourni (pipette ou cuillère-mesure) conformément à la graduation en kg de poids corporel.";
-  } else if (lower.includes("injectable") || lower.includes("inj") || lower.includes("ampoule")) {
-    forme = "Solution injectable";
-    voie = "injectable (IV/IM)";
-    adminAdvice = "Administration par un professionnel de santé selon les conditions d'asepsie réglementaires.";
-  }
-
-  return { dosage, forme, voie, adminAdvice };
-}
-
-// Proxy for official RCP / Notice documents from Base de Données Publique des Médicaments (gouv.fr) or AMM Madagascar
-function generateSyntheticRcpHtml(cis: string, medName: string, type: "R" | "N", activeSubstance?: string) {
-  const isRcp = type === "R";
-  const docTitle = isRcp ? "Résumé des Caractéristiques du Produit (RCP - ANSM)" : "Notice d'Information Patient (ANSM)";
-  const substanceText = activeSubstance ? activeSubstance : "Substance active conforme au Répertoire Officiel ANSM";
-  const { dosage, forme, voie, adminAdvice } = parseDrugFormAndDosage(medName, activeSubstance);
-
-  return `
-    <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6; max-width: 800px; margin: 0 auto;">
-      <div style="border-bottom: 2px solid #0d9488; padding-bottom: 14px; margin-bottom: 20px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-          <span style="font-size: 11px; font-weight: 800; color: #0d9488; text-transform: uppercase; letter-spacing: 0.5px;">
-            🇫🇷 Base Publique des Médicaments — ANSM
-          </span>
-          <span style="font-size: 11px; background-color: #f0fdf4; color: #047857; padding: 3px 10px; border-radius: 9999px; border: 1px solid #a7f3d0; font-weight: 700;">
-            Code CIS : ${cis}
-          </span>
-        </div>
-        <h1 style="font-size: 20px; font-weight: 800; color: #0f172a; margin: 8px 0 4px 0;">${medName}</h1>
-        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;">
-          <span style="font-size: 12px; background-color: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
-            DCI : ${substanceText}
-          </span>
-          <span style="font-size: 12px; background-color: #fef3c7; color: #b45309; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
-            Dosage : ${dosage}
-          </span>
-          <span style="font-size: 12px; background-color: #f3e8ff; color: #6b21a8; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
-            Forme : ${forme} (${voie})
-          </span>
-        </div>
-      </div>
-
-      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 14px; border-radius: 10px; margin-bottom: 24px; font-size: 12.5px; color: #166534; line-height: 1.5;">
-        <strong>Information Officielle Synchronisée :</strong> ${docTitle}. Données du Répertoire Officiel des Spécialités Pharmaceutiques (ANSM) strictement conformes à la forme (<strong>${forme}</strong>), la DCI (<strong>${substanceText}</strong>) et le dosage (<strong>${dosage}</strong>) de ce médicament.
-      </div>
-
-      <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">1. DÉNOMINATION DU MÉDICAMENT</h2>
-      <p style="font-size: 13px; margin-bottom: 16px; color: #334155;"><strong>${medName}</strong> — Dosage unitaire : <strong>${dosage}</strong>.</p>
-
-      <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">2. COMPOSITION QUALITATIVE ET QUANTITATIVE</h2>
-      <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
-        Substance(s) active(s) : <strong>${substanceText}</strong><br/>
-        Dosage par unité de prise : <strong>${dosage}</strong>.<br/>
-        Composition conforme au dossier d'Autorisation de Mise sur le Marché (AMM) pour la forme <strong>${forme.toLowerCase()}</strong>.
-      </p>
-
-      <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">3. FORME PHARMACEUTIQUE</h2>
-      <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
-        <strong>${forme}</strong> (Voie ${voie}). Présentation et conditionnement enregistrés selon les spécifications officielles de la spécialité.
-      </p>
-
-      <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">4. DONNÉES CLINIQUES ET PRÉCAUTIONS</h2>
-      <p style="font-size: 13px; margin-bottom: 12px; color: #334155;">
-        <strong>Indications :</strong> Traitement autorisé conformément aux propriétés pharmacologiques de la substance <strong>${substanceText}</strong>.
-      </p>
-      <p style="font-size: 13px; margin-bottom: 12px; color: #334155;">
-        <strong>Posologie et Mode d'administration :</strong> ${adminAdvice}<br/>
-        Respecter strictly la dose maximale quotidienne et l'intervalle entre les prises. En cas d'insuffisance rénale ou hépatique, adapter la posologie.
-      </p>
-
-      <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #0d9488; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">5. CONSERVATION ET PRÉCAUTIONS</h2>
-      <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
-        Conserver à l'abri de la chaleur et de l'humidité. Tenir hors de la portée et de la vue des enfants.
-      </p>
-    </div>
-  `;
-}
-
+// Official RCP / Notice documents proxy from Base de Données Publique des Médicaments (gouv.fr)
 app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
   const cis = req.params.cis;
   const type = req.params.type?.toUpperCase() === "N" ? "N" : "R";
   const url = `https://base-donnees-publique.medicaments.gouv.fr/affichageDoc.php?specid=${cis}&typedoc=${type}`;
 
-  // Find target med in local or loaded databases to know its expected title and substance
+  if (!cis || cis.length < 6) {
+    return res.json({
+      available: false,
+      cis,
+      type,
+      error: "Ce médicament ne dispose pas d'un document numérisé sur la base officielle.",
+      officialUrl: url
+    });
+  }
+
+  // Find target med in local or loaded databases to verify target denomination
   const targetMed = ANSM_DATABASE.find(m => m.cis === cis) || FALLBACK_MEDICAMENTS.find(m => m.cis === cis);
   const targetName = targetMed?.denomination || `Spécialité CIS ${cis}`;
   const targetSubstance = targetMed?.compositions?.map((c: any) => c.denomination_substance).join(" + ") || "";
-
-  // Check if this is a Madagascar synthetic code (starts with 4000 or matches codeProduit)
-  if (cis.startsWith("4000") || cis.length < 8) {
-    const rawCode = cis.startsWith("4000") ? cis.substring(4) : cis;
-    const madaMed = MADAGASCAR_DATABASE.find(m => m.codeProduit === rawCode || m.codeProduit === cis);
-
-    if (madaMed) {
-      const isRcp = type === "R";
-      const docTitle = isRcp ? "Résumé des Caractéristiques du Produit (RCP - Homologation AMM Madagascar)" : "Notice d'information du Médicament (AMM Madagascar)";
-      
-      const cleanDci = madaMed.dci ? madaMed.dci.toUpperCase() : "";
-
-      const html = `
-        <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6; max-width: 800px; margin: 0 auto;">
-          
-          <div style="border-bottom: 2px solid #059669; padding-bottom: 14px; margin-bottom: 20px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-              <span style="font-size: 11px; font-weight: 800; color: #059669; text-transform: uppercase; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 4px;">
-                🇲🇬 Registre Officiel Agence du Médicament de Madagascar
-              </span>
-              <span style="font-size: 11px; background-color: #ecfdf5; color: #047857; padding: 3px 10px; border-radius: 9999px; border: 1px solid #a7f3d0; font-weight: 700;">
-                AMM N° ${madaMed.codeProduit}
-              </span>
-            </div>
-            <h1 style="font-size: 20px; font-weight: 800; color: #0f172a; margin: 8px 0 4px 0;">${madaMed.nomCommercial}</h1>
-            <p style="font-size: 13px; color: #047857; margin: 0; font-weight: 700;">DCI : ${cleanDci}</p>
-          </div>
-
-          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 14px; border-radius: 10px; margin-bottom: 24px; font-size: 12.5px; color: #166534; line-height: 1.5;">
-            <strong>Information Registre Officiel :</strong> ${docTitle}. Document récapitulatif des données d'homologation AMM délivrée par l'Agence du Médicament de Madagascar.
-          </div>
-
-          <!-- Section 1 -->
-          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">1. DÉNOMINATION DU MÉDICAMENT ET MOLECULE DCI</h2>
-          <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
-            <strong>Dénomination commerciale :</strong> ${madaMed.nomCommercial}<br/>
-            <strong>DCI / Substance(s) Active(s) :</strong> ${madaMed.dci}
-          </p>
-
-          <!-- Section 2 -->
-          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">2. FORME PHARMACEUTIQUE ET CONDITIONNEMENT</h2>
-          <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
-            <strong>Présentation enregistrée :</strong> ${madaMed.presentation}
-          </p>
-
-          <!-- Section 3 -->
-          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">3. TITULAIRE DE L'AMM ET FABRICANT</h2>
-          <ul style="font-size: 13px; margin-bottom: 16px; color: #334155; padding-left: 20px;">
-            <li style="margin-bottom: 4px;"><strong>Laboratoire Demandeur / Titulaire :</strong> ${madaMed.laboratoire}</li>
-            <li><strong>Fabricant / Site de Production :</strong> ${madaMed.fabriquant}</li>
-          </ul>
-
-          <!-- Section 4 -->
-          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">4. INDICATIONS THERAPEUTIQUES ET PHARMACOLOGIE</h2>
-          <p style="font-size: 13px; margin-bottom: 12px; color: #334155;">
-            Spécialité pharmaceutique autorisée pour l'administration selon la DCI <strong>${madaMed.dci}</strong>. Veuillez vous référer à la prescription médicale et aux recommandations d'utilisation figurant sur l'emballage secondaire.
-          </p>
-
-          <!-- Section 5 -->
-          <h2 style="font-size: 14.5px; font-weight: 700; color: #0f172a; border-left: 4px solid #059669; padding-left: 10px; margin-top: 24px; margin-bottom: 8px;">5. CONSERVATION ET PRECAUTIONS DE STOCKAGE</h2>
-          <p style="font-size: 13px; margin-bottom: 16px; color: #334155;">
-            Conserver à l'abri de la chaleur et de l'humidité à une température ne dépassant pas 30°C. Tenir hors de la vue et de la portée des enfants.
-          </p>
-        </div>
-      `;
-
-      return res.json({
-        cis,
-        type,
-        title: docTitle,
-        officialUrl: "https://www.sante.gov.mg/",
-        html
-      });
-    }
-  }
 
   try {
     const response = await fetch(url, {
@@ -706,19 +514,16 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
     });
 
     if (!response.ok) {
-      console.log(`[Doc Proxy] CIS ${cis} non trouvé sur gouv.fr (status ${response.status}). Utilisation de la fiche synthétique.`);
-      const isRcp = type === "R";
       return res.json({
+        available: false,
         cis,
         type,
-        title: isRcp ? "Résumé des Caractéristiques du Produit (RCP)" : "Notice Patient",
-        officialUrl: url,
-        html: generateSyntheticRcpHtml(cis, targetName, type, targetSubstance)
+        error: "Le document officiel (RCP ou Notice) n'est pas disponible pour ce médicament sur la base publique gouv.fr.",
+        officialUrl: url
       });
     }
 
     const buffer = await response.arrayBuffer();
-    // Correct encoding is utf-8!
     const htmlText = new TextDecoder('utf-8').decode(buffer);
 
     // Extract clean document panel content
@@ -766,23 +571,27 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
       .replace(/<div class="[^"]*print-div[^"]*"[^>]*>.*?<\/div>/gi, '')
       .replace(/<script[\s\S]*?<\/script>/gi, '');
 
-    // Safeguard: Check if the returned HTML is for a completely different drug (e.g. Actifed when asked for Efferalgan/Paracetamol, or another mismatch)
+    // Safeguard: Check if the returned HTML is for a completely different drug (e.g. Actifed redirect)
     const targetBrandWord = (targetName.split(/[\s,]+/)[0] || "").toUpperCase().replace(/[^A-Z]/g, "");
     const htmlUpper = cleanHtml.toUpperCase();
     const brandMatches = targetBrandWord.length >= 3 ? htmlUpper.includes(targetBrandWord) : true;
     const substanceMatches = targetSubstance ? htmlUpper.includes(targetSubstance.split(" ")[0].toUpperCase()) : true;
-    
-    // If neither the brand word nor the active substance is found in the returned HTML, or if it says ACTIFED for a non-Actifed drug:
     const isTargetActifed = targetName.toLowerCase().includes("actifed");
     const isActifedMismatch = !isTargetActifed && htmlUpper.includes("ACTIFED");
-    
-    if (isActifedMismatch || (!brandMatches && !substanceMatches) || !cleanHtml.trim()) {
-      console.warn(`[Doc Proxy] CIS ${cis} mismatch detected (returned different drug or redirect). Using synchronized synthetic doc for ${targetName}.`);
-      cleanHtml = generateSyntheticRcpHtml(cis, targetName, type, targetSubstance);
+
+    if (isActifedMismatch || (!brandMatches && !substanceMatches) || !cleanHtml.trim() || cleanHtml.length < 50) {
+      return res.json({
+        available: false,
+        cis,
+        type,
+        error: "Le document officiel n'est pas disponible pour cette spécialité sur la base publique.",
+        officialUrl: url
+      });
     }
 
     res.setHeader("Content-Type", "application/json");
     res.json({
+      available: true,
       cis,
       type,
       title: type === "R" ? "Résumé des Caractéristiques du Produit (RCP)" : "Notice Patient",
@@ -791,29 +600,12 @@ app.get("/api/medicaments/:cis/doc/:type", async (req, res) => {
     });
   } catch (error: any) {
     console.warn(`[Doc Proxy Warning] Impossible de charger le doc direct gouv.fr pour CIS ${cis}:`, error.message);
-    const isRcp = type === "R";
-    const fallbackHtml = `
-      <div style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.6;">
-        <div style="border-bottom: 2px solid #0d9488; padding-bottom: 12px; margin-bottom: 20px;">
-          <span style="font-size: 11px; font-weight: 700; color: #0d9488; text-transform: uppercase; letter-spacing: 0.5px;">Base Publique des Médicaments — Information Officielle</span>
-          <h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 4px 0 2px 0;">Spécialité CIS ${cis}</h1>
-          <p style="font-size: 12px; color: #64748b; margin: 0;">Document de secours pour Code CIS : ${cis}</p>
-        </div>
-
-        <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 12px; color: #166534;">
-          <strong>Information :</strong> Le serveur officiel gouv.fr n'a pas pu être joint directement.
-        </div>
-
-        <p style="font-size: 13px;">Vous pouvez consulter la fiche sur le site officiel : <a href="${url}" target="_blank" rel="noopener noreferrer" style="color: #0d9488; text-decoration: underline;">Ouvrir la page officielle sur gouv.fr</a></p>
-      </div>
-    `;
-
     res.json({
+      available: false,
       cis,
       type,
-      title: isRcp ? "Résumé des Caractéristiques du Produit (RCP)" : "Notice Patient",
-      officialUrl: url,
-      html: fallbackHtml
+      error: "Impossible de joindre la base publique officielle pour charger ce document.",
+      officialUrl: url
     });
   }
 });

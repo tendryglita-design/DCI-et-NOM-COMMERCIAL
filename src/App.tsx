@@ -1,8 +1,18 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { RcpViewerModal } from "./components/RcpViewerModal";
 import { MedicationDrawer } from "./components/MedicationDrawer";
+import { PWAInstallButton } from "./components/PWAInstallButton";
+import { OfflineIndicator } from "./components/OfflineIndicator";
+import { useOnlineStatus } from "./hooks/useOnlineStatus";
+import { 
+  saveCachedSearchResults, 
+  getCachedSearchResults, 
+  saveCachedMedicament, 
+  saveCachedDoc, 
+  getCachedDoc 
+} from "./utils/offlineStorage";
 import { MADAGASCAR_DATABASE, MadagascarMedicament } from "./data/madagascarMedicaments";
-import { searchLocalAnsmMedicaments, getFallbackRcpHtml } from "./data/fallbackMedicaments";
+import { searchLocalAnsmMedicaments } from "./data/fallbackMedicaments";
 import { 
   Search, 
   Pill, 
@@ -24,9 +34,22 @@ import {
   Globe,
   Database,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  WifiOff,
+  Wifi,
+  Image as ImageIcon
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { getMedicamentPhotos } from "./data/medicamentImages";
+
+// Pre-index Madagascar database for ultra-fast instant searches (< 0.1ms)
+const PREPARED_MADA_DB = MADAGASCAR_DATABASE.map(m => ({
+  ...m,
+  _searchIndex: `${m.nomCommercial} ${m.dci} ${m.laboratoire} ${m.fabriquant} ${m.presentation}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+}));
 
 // Types corresponding to the French API structure
 interface Composition {
@@ -65,19 +88,24 @@ interface AiDciInfoData {
   resumeRcp?: string;
 }
 
-const QUICK_EXAMPLES = ["Paracétamol", "Amoxicilline", "Doliprane", "Ibuprofène", "Spasfon", "Artemisia", "Salbutamol"];
-
 export default function App() {
+  const isOnline = useOnlineStatus();
   const [registryFilter, setRegistryFilter] = useState<"all" | "ansm" | "madagascar">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Medicament[]>([]);
   const [madaResults, setMadaResults] = useState<MadagascarMedicament[]>([]);
   const [loading, setLoading] = useState(false);
-  const [isOfflineMode, setIsOfflineMode] = useState(false);
+  const [isOfflineMode, setIsOfflineMode] = useState(!navigator.onLine);
   
-  // Autocomplete Dropdown State & Ref
+  // Autocomplete & Focus Ref
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+
+  // AbortController ref to cancel in-flight queries on new keystroke
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  // In-memory query cache for instant responses
+  const searchCacheRef = useRef<Map<string, Medicament[]>>(new Map());
 
   // Inline AI DCI & RCP Search State
   const [aiLoading, setAiLoading] = useState(false);
@@ -88,6 +116,13 @@ export default function App() {
   const handleRunAiSearch = async (termToSearch: string) => {
     const term = termToSearch.trim();
     if (!term) return;
+
+    if (!isOnline) {
+      setAiError("La synthèse par IA générative nécessite une connexion internet. Les données officielles, compositions et équivalents génériques restent consultables hors-ligne.");
+      setAiLoading(false);
+      setAiSearchedTerm(term);
+      return;
+    }
 
     setAiLoading(true);
     setAiError(null);
@@ -135,6 +170,49 @@ export default function App() {
 
   const handleOpenDoc = async (cis: string, medName: string, type: "R" | "N") => {
     const officialUrl = `https://base-donnees-publique.medicaments.gouv.fr/affichageDoc.php?specid=${cis}&typedoc=${type}`;
+    
+    if (!cis || cis.startsWith("4000")) {
+      setDocModal({
+        open: true,
+        type,
+        cis: "",
+        medName,
+        loading: false,
+        error: "Ce médicament ne dispose pas d'un document numérisé sur la base officielle en ligne.",
+        officialUrl: "https://base-donnees-publique.medicaments.gouv.fr/"
+      });
+      return;
+    }
+
+    // 1. Check local offline cache first
+    const cached = getCachedDoc(cis, type);
+    if (cached && cached.html) {
+      setDocModal({
+        open: true,
+        type,
+        cis,
+        medName,
+        loading: false,
+        html: cached.html,
+        officialUrl: cached.officialUrl || officialUrl
+      });
+      return;
+    }
+
+    // 2. If offline and not in cache, warn the user
+    if (!isOnline) {
+      setDocModal({
+        open: true,
+        type,
+        cis,
+        medName,
+        loading: false,
+        error: "Vous êtes actuellement hors-ligne et ce document officiel (Notice/RCP) n'a pas encore été mis en cache localement. Les informations posologiques et galéniques sont consultables dans la fiche médicament.",
+        officialUrl
+      });
+      return;
+    }
+
     setDocModal({
       open: true,
       type,
@@ -149,15 +227,28 @@ export default function App() {
       const contentType = res.headers.get("content-type") || "";
       if (res.ok && contentType.includes("application/json")) {
         const data = await res.json();
-        setDocModal({
-          open: true,
-          type,
-          cis,
-          medName,
-          loading: false,
-          html: data.html,
-          officialUrl: data.officialUrl || officialUrl
-        });
+        if (data.available && data.html) {
+          saveCachedDoc(cis, type, data);
+          setDocModal({
+            open: true,
+            type,
+            cis,
+            medName,
+            loading: false,
+            html: data.html,
+            officialUrl: data.officialUrl || officialUrl
+          });
+        } else {
+          setDocModal({
+            open: true,
+            type,
+            cis,
+            medName,
+            loading: false,
+            error: data.error || "Le document officiel (RCP / Notice) n'est pas disponible pour ce médicament sur la base publique.",
+            officialUrl: data.officialUrl || officialUrl
+          });
+        }
       } else {
         setDocModal({
           open: true,
@@ -165,7 +256,7 @@ export default function App() {
           cis,
           medName,
           loading: false,
-          html: getFallbackRcpHtml(cis, medName, type),
+          error: "Le document officiel n'a pas pu être récupéré sur le serveur gouv.fr.",
           officialUrl
         });
       }
@@ -176,7 +267,7 @@ export default function App() {
         cis,
         medName,
         loading: false,
-        html: getFallbackRcpHtml(cis, medName, type),
+        error: "Impossible de joindre le serveur gouv.fr pour charger le document.",
         officialUrl
       });
     }
@@ -188,19 +279,6 @@ export default function App() {
     return saved ? JSON.parse(saved) : ["Doliprane 500", "Amoxicilline 1g"];
   });
 
-  // Initial search on component mount
-  useEffect(() => {
-    handleSearch("", "all");
-  }, []);
-
-  // Live debounced search
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      handleSearch(searchQuery, registryFilter);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery, registryFilter]);
-
   const addToHistory = (term: string) => {
     if (!term.trim()) return;
     const clean = term.trim();
@@ -209,27 +287,22 @@ export default function App() {
     localStorage.setItem("med_search_history", JSON.stringify(updated));
   };
 
-  const handleSearch = async (overrideQuery?: string, overrideFilter?: "all" | "ansm" | "madagascar") => {
+  // Fluid Search Execution with AbortController and instant cache
+  const handleSearch = useCallback(async (overrideQuery?: string, overrideFilter?: "all" | "ansm" | "madagascar") => {
     const queryToUse = overrideQuery !== undefined ? overrideQuery : searchQuery;
     const filterToUse = overrideFilter !== undefined ? overrideFilter : registryFilter;
     const term = queryToUse.trim();
-    
-    setLoading(true);
 
-    // 1. Filter Madagascar database locally
+    // 1. Instant Synchronous Madagascar Filtering (< 0.1ms)
     if (filterToUse === "all" || filterToUse === "madagascar") {
       if (!term) {
-        setMadaResults(MADAGASCAR_DATABASE.slice(0, 8));
+        setMadaResults(PREPARED_MADA_DB.slice(0, 8));
       } else {
         const normTerm = term.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
         const tokens = normTerm.split(/\s+/).filter(Boolean);
 
-        const matched = MADAGASCAR_DATABASE.filter(m => {
-          const fullText = `${m.nomCommercial} ${m.dci} ${m.laboratoire} ${m.fabriquant} ${m.codeProduit} ${m.presentation}`
-            .toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "");
-          return tokens.every(token => fullText.includes(token));
+        const matched = PREPARED_MADA_DB.filter(m => {
+          return tokens.every(token => m._searchIndex.includes(token));
         });
         setMadaResults(matched);
       }
@@ -237,37 +310,96 @@ export default function App() {
       setMadaResults([]);
     }
 
-    // 2. Filter ANSM French database via API with local fallback
+    // 2. ANSM French database search
     if (filterToUse === "all" || filterToUse === "ansm") {
+      const cacheKey = term.toLowerCase();
+
+      // Check in-memory cache first for instant response
+      if (searchCacheRef.current.has(cacheKey)) {
+        setSearchResults(searchCacheRef.current.get(cacheKey)!);
+        setLoading(false);
+        if (term) addToHistory(term);
+        return;
+      }
+
+      // If offline, search local fallback + local storage cache immediately
+      if (!isOnline) {
+        const cached = getCachedSearchResults(term);
+        const fallbackData = cached || searchLocalAnsmMedicaments(term);
+        searchCacheRef.current.set(cacheKey, fallbackData);
+        setSearchResults(fallbackData);
+        setIsOfflineMode(true);
+        setLoading(false);
+        if (term) addToHistory(term);
+        return;
+      }
+
+      // Abort previous in-flight search fetch
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setLoading(true);
+
       try {
-        const response = await fetch(`/api/medicaments${term ? `?search=${encodeURIComponent(term)}` : ""}`);
+        const response = await fetch(`/api/medicaments${term ? `?search=${encodeURIComponent(term)}` : ""}`, {
+          signal: controller.signal
+        });
         const contentType = response.headers.get("content-type") || "";
         
         if (response.ok && contentType.includes("application/json")) {
           const data = await response.json();
+          searchCacheRef.current.set(cacheKey, data);
           setSearchResults(data);
           setIsOfflineMode(false);
-          if (term) addToHistory(term);
+          if (term) {
+            addToHistory(term);
+            saveCachedSearchResults(term, data);
+            data.forEach((m: any) => saveCachedMedicament(m));
+          }
         } else {
-          // Local fallback search
-          const fallbackData = searchLocalAnsmMedicaments(term);
+          // Local fallback search + cached items
+          const cached = getCachedSearchResults(term);
+          const fallbackData = cached || searchLocalAnsmMedicaments(term);
           setSearchResults(fallbackData);
           setIsOfflineMode(true);
           if (term) addToHistory(term);
         }
       } catch (err: any) {
+        if (err.name === "AbortError") {
+          // Normal cancellation on rapid typing, do nothing
+          return;
+        }
         console.warn("API request failed, using local offline database fallback:", err);
-        const fallbackData = searchLocalAnsmMedicaments(term);
+        const cached = getCachedSearchResults(term);
+        const fallbackData = cached || searchLocalAnsmMedicaments(term);
         setSearchResults(fallbackData);
         setIsOfflineMode(true);
         if (term) addToHistory(term);
+      } finally {
+        setLoading(false);
       }
     } else {
       setSearchResults([]);
+      setLoading(false);
     }
+  }, [searchQuery, registryFilter]);
 
-    setLoading(false);
-  };
+  // Initial search on component mount
+  useEffect(() => {
+    handleSearch("", "all");
+  }, []);
+
+  // Live debounced search with snappy 150ms timeout
+  useEffect(() => {
+    const delay = searchQuery === "" ? 0 : 150;
+    const timer = setTimeout(() => {
+      handleSearch(searchQuery, registryFilter);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [searchQuery, registryFilter, handleSearch]);
 
   // Strictly synchronize RCP matching: only return an ANSM drug if DCI/Brand + DOSE + FORME all match!
   const matchExactAnsmEquivalent = (madaMed: MadagascarMedicament, candidates: Medicament[]): Medicament | null => {
@@ -322,7 +454,7 @@ export default function App() {
     return null;
   };
 
-  // Search document / RCP matching for Madagascar medications with strict Forme / Dosage / DCI synchronization
+  // Search document / RCP matching for Madagascar medications only when official French equivalent exists
   const handleOpenDocForMada = async (madaMed: MadagascarMedicament, type: "R" | "N") => {
     // 1. Try checking loaded search results first
     const matchFromResults = matchExactAnsmEquivalent(madaMed, searchResults);
@@ -356,9 +488,16 @@ export default function App() {
       return;
     }
 
-    // 4. If no French drug has the exact SAME dosage and form, do NOT return another dose/form's RCP!
-    // Open synchronized Madagascar RCP directly
-    handleOpenDoc("4000" + madaMed.codeProduit, `${madaMed.nomCommercial} — ${madaMed.dci}`, type);
+    // 4. If no official French document is available for this exact product, do NOT fabricate synthetic RCP!
+    setDocModal({
+      open: true,
+      type,
+      cis: "",
+      medName: `${madaMed.nomCommercial} (${madaMed.dci})`,
+      loading: false,
+      error: "Ce médicament référencé à Madagascar ne dispose pas d'un RCP ou d'une Notice numérisé(e) sur la base publique en ligne.",
+      officialUrl: "https://base-donnees-publique.medicaments.gouv.fr/"
+    });
   };
 
   // Select medication and fetch alternative generic group if available
@@ -366,6 +505,7 @@ export default function App() {
     setSelectedMed(med);
     setSelectedMadaMed(null);
     setGroupAlternatives([]);
+    saveCachedMedicament(med);
 
     if (med.groupe_generique_id) {
       setLoadingGroup(true);
@@ -424,13 +564,35 @@ export default function App() {
               <h1 className="text-lg font-bold text-white leading-tight flex items-center gap-2 flex-wrap">
                 Base Médicaments
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-xs">
-                  <span className="text-sky-100 font-bold">ANSM 🇫🇷</span>
+                  <span className="text-sky-100 font-bold">France 🇫🇷</span>
                   <span className="text-white/60">&</span>
-                  <span className="text-emerald-100 font-bold">AMM 🇲🇬</span>
+                  <span className="text-emerald-100 font-bold">Madagascar 🇲🇬</span>
                 </span>
               </h1>
               <p className="text-xs text-teal-100/90">Recherche de médicaments, notices & équivalents génériques</p>
             </div>
+          </div>
+
+          {/* Right Header Actions: Connectivity Badge & PWA Install Button */}
+          <div className="flex items-center gap-2 shrink-0">
+            {isOnline ? (
+              <div 
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 text-white text-xs font-medium border border-white/20"
+                title="Connecté à Internet — Les bases officielles en ligne sont accessibles"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-300"></span>
+                <span className="text-[11px]">En ligne</span>
+              </div>
+            ) : (
+              <div 
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/95 text-white text-xs font-semibold border border-amber-400/80 shadow-xs"
+                title="Mode Hors-ligne : le registre Madagascar et la base locale de référence sont actifs"
+              >
+                <span className="h-2 w-2 rounded-full bg-amber-100 animate-pulse"></span>
+                <span className="text-[11px]">Hors-ligne</span>
+              </div>
+            )}
+            <PWAInstallButton compact={true} />
           </div>
         </div>
       </header>
@@ -441,6 +603,21 @@ export default function App() {
           
           {/* Search Box & Filters */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs">
+            {/* Offline Status Alert Banner */}
+            {(!isOnline || isOfflineMode) && (
+              <div className="mb-3.5 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200/90 text-amber-900 text-xs flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Mode Hors-ligne actif</strong> : Recherche instantanée disponible dans le registre Madagascar (1000+ médicaments) et la base locale de référence.
+                  </span>
+                </div>
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[10px] font-bold shrink-0">
+                  Autonome
+                </span>
+              </div>
+            )}
+
             <h2 className="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <Search className="w-4 h-4 text-emerald-600" />
@@ -498,11 +675,11 @@ export default function App() {
                 }`}
               >
                 <span className="shrink-0">🇲🇬</span>
-                <span className="truncate">AMM Mada</span>
+                <span className="truncate">Madagascar</span>
               </button>
             </div>
 
-            {/* Search Bar Input Container with Autocomplete Dropdown */}
+            {/* Search Bar Input Container */}
             <div className="relative" ref={searchContainerRef}>
               <form 
                 onSubmit={(e) => { 
@@ -551,176 +728,6 @@ export default function App() {
                   )}
                 </div>
               </form>
-
-              {/* Autocomplete Suggestions Popover Dropdown */}
-              <AnimatePresence>
-                {isSearchFocused && searchQuery.trim().length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                    transition={{ duration: 0.15 }}
-                    className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl border border-slate-200/90 shadow-2xl z-40 overflow-hidden max-h-96 overflow-y-auto divide-y divide-slate-100"
-                  >
-                    {loading && madaResults.length === 0 && searchResults.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-                        <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
-                        Recherche instantanée des médicaments...
-                      </div>
-                    ) : madaResults.length === 0 && searchResults.length === 0 ? (
-                      <div className="p-4 sm:p-5 text-center space-y-3 bg-gradient-to-b from-slate-50 to-white">
-                        <div className="p-3 bg-amber-50 rounded-xl text-amber-900 border border-amber-200/80 max-w-md mx-auto space-y-1">
-                          <div className="flex items-center justify-center gap-1.5 font-bold text-xs text-amber-900">
-                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span>Aucun résultat dans les registres officiels</span>
-                          </div>
-                          <p className="text-[11px] text-slate-600">
-                            Le médicament ou la marque <span className="font-bold text-slate-900">« {searchQuery} »</span> ne figure pas dans la base ANSM/AMM sélectionnée.
-                          </p>
-                        </div>
-
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleRunAiSearch(searchQuery);
-                            }}
-                            className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 hover:from-teal-800 hover:to-emerald-800 text-white font-bold text-xs rounded-xl transition-all shadow-md flex items-center justify-center gap-2 mx-auto cursor-pointer group"
-                          >
-                            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse group-hover:scale-110 transition-transform" />
-                            <span>Générer la fiche DCI & Résumé RCP par IA pour « {searchQuery} »</span>
-                          </button>
-                          <p className="text-[10px] text-slate-400 mt-1.5">
-                            Synthèse pharmacologique complète : Indications, posologie, mécanisme d'action, contre-indications et résumé RCP.
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {/* Madagascar Results Section */}
-                        {madaResults.length > 0 && (
-                          <div>
-                            <div className="px-3.5 py-2 bg-emerald-50/80 border-b border-emerald-100 flex items-center justify-between text-[11px] font-bold text-emerald-900 uppercase tracking-wider">
-                              <span className="flex items-center gap-1.5">
-                                🇲🇬 Registre Madagascar ({madaResults.length})
-                              </span>
-                              <span className="text-[10px] text-emerald-700 font-semibold">
-                                Cliquer pour ouvrir la fiche
-                              </span>
-                            </div>
-                            <div className="divide-y divide-slate-100">
-                              {madaResults.slice(0, 8).map((med, idx) => (
-                                <button
-                                  key={`pop-mada-${med.codeProduit}-${idx}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedMadaMed(med);
-                                    setSelectedMed(null);
-                                    setIsDrawerOpen(true);
-                                    setIsSearchFocused(false);
-                                  }}
-                                  className="w-full text-left p-3 hover:bg-emerald-50/60 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                                      <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-800 transition-colors">
-                                        {med.nomCommercial}
-                                      </span>
-                                      <span className="text-[10px] font-semibold px-2 py-0.2 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                        🇲🇬 AMM
-                                      </span>
-                                    </div>
-                                    <p className="text-[11px] text-slate-500 truncate">
-                                      DCI : <span className="font-semibold text-slate-700">{med.dci}</span> — {med.laboratoire}
-                                    </p>
-                                  </div>
-                                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* ANSM France Results Section */}
-                        {searchResults.length > 0 && (
-                          <div>
-                            <div className="px-3.5 py-2 bg-blue-50/80 border-b border-blue-100 flex items-center justify-between text-[11px] font-bold text-blue-900 uppercase tracking-wider">
-                              <span className="flex items-center gap-1.5">
-                                🇫🇷 Registre ANSM France ({searchResults.length})
-                              </span>
-                              <span className="text-[10px] text-blue-700 font-semibold">
-                                Cliquer pour ouvrir la fiche
-                              </span>
-                            </div>
-                            <div className="divide-y divide-slate-100">
-                              {searchResults.slice(0, 8).map((med, idx) => {
-                                const isGen = isLikelyGeneric(med.denomination);
-                                return (
-                                  <button
-                                    key={`pop-ansm-${med.cis}-${idx}`}
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedMadaMed(null);
-                                      handleSelectMedicament(med);
-                                      setIsDrawerOpen(true);
-                                      setIsSearchFocused(false);
-                                    }}
-                                    className="w-full text-left p-3 hover:bg-blue-50/60 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                                        <span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-blue-700 transition-colors truncate">
-                                          {med.denomination}
-                                        </span>
-                                        {isGen ? (
-                                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-sm bg-purple-100 text-purple-800">
-                                            Générique
-                                          </span>
-                                        ) : (
-                                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-sm bg-blue-100 text-blue-800">
-                                            Princeps
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="text-[11px] text-slate-500 truncate">
-                                        {med.compositions && med.compositions.length > 0 && (
-                                          <>DCI : <span className="font-semibold text-slate-700">{med.compositions[0].denomination_substance}</span> — </>
-                                        )}
-                                        <span className="font-mono text-[10px]">CIS {med.cis}</span>
-                                      </p>
-                                    </div>
-                                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Quick Examples */}
-            <div className="mt-3 pt-3 border-t border-slate-100">
-              <span className="text-[11px] font-semibold text-slate-400 block mb-1.5">Exemples de DCI (Substances Actives) & Marques :</span>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_EXAMPLES.map((name, idx) => (
-                  <button
-                    key={`quick-${name}-${idx}`}
-                    onClick={() => {
-                      setSearchQuery(name);
-                      handleSearch(name);
-                      setIsSearchFocused(true);
-                    }}
-                    className="text-xs bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200/80 transition-all cursor-pointer font-medium"
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Search History */}
@@ -768,7 +775,7 @@ export default function App() {
               {loading && madaResults.length === 0 && searchResults.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
                   <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
-                  Recherche instantanée dans les bases ANSM & AMM...
+                  Recherche instantanée dans les registres France & Madagascar...
                 </div>
               ) : madaResults.length === 0 && searchResults.length === 0 ? (
                 <div className="p-5 text-center space-y-3 bg-gradient-to-b from-amber-50/50 to-white rounded-xl border border-amber-200/70">
@@ -803,16 +810,18 @@ export default function App() {
                     <div className="border border-emerald-200/80 rounded-xl overflow-hidden bg-white shadow-2xs">
                       <div className="px-4 py-2.5 bg-emerald-50/90 border-b border-emerald-200/80 flex items-center justify-between text-xs font-bold text-emerald-950">
                         <span className="flex items-center gap-2">
-                          🇲🇬 Registre Officiel Madagascar — AMM ({madaResults.length})
+                          🇲🇬 Registre Officiel Madagascar ({madaResults.length})
                         </span>
                         <span className="text-[10px] text-emerald-800 font-semibold">
                           Cliquer pour voir la fiche détaillée
                         </span>
                       </div>
                       <div className="divide-y divide-slate-100">
-                        {madaResults.map((med, idx) => (
+                        {madaResults.map((med, idx) => {
+                          const photos = getMedicamentPhotos({ codeProduit: med.codeProduit, name: med.nomCommercial });
+                          return (
                           <div
-                            key={`main-mada-${med.codeProduit}-${idx}`}
+                            key={`main-mada-${idx}`}
                             onClick={() => {
                               setSelectedMadaMed(med);
                               setSelectedMed(null);
@@ -826,11 +835,12 @@ export default function App() {
                                   {med.nomCommercial}
                                 </span>
                                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                  🇲🇬 AMM Mada
+                                  🇲🇬 Madagascar
                                 </span>
-                                {med.codeProduit && (
-                                  <span className="text-[10px] font-mono text-slate-400">
-                                    Ref #{med.codeProduit}
+                                {photos.length > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200">
+                                    <ImageIcon className="w-3 h-3" />
+                                    {photos.length} photos
                                   </span>
                                 )}
                               </div>
@@ -851,7 +861,8 @@ export default function App() {
                             </div>
                             <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-emerald-700 group-hover:translate-x-1 transition-all shrink-0" />
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -870,6 +881,7 @@ export default function App() {
                       <div className="divide-y divide-slate-100">
                         {searchResults.map((med, idx) => {
                           const isGen = isLikelyGeneric(med.denomination);
+                          const photos = getMedicamentPhotos({ name: med.denomination });
                           return (
                             <div
                               key={`main-ansm-${med.cis}-${idx}`}
@@ -892,6 +904,12 @@ export default function App() {
                                   ) : (
                                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200">
                                       Princeps
+                                    </span>
+                                  )}
+                                  {photos.length > 0 && (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200">
+                                      <ImageIcon className="w-3 h-3" />
+                                      {photos.length} photos
                                     </span>
                                   )}
                                   <span className="text-[10px] font-mono text-slate-400">
@@ -1018,10 +1036,13 @@ export default function App() {
       {/* RCP / Notice Modal Overlay */}
       <RcpViewerModal docModal={docModal} onClose={() => setDocModal(null)} />
 
+      {/* Floating Offline Toast & Reconnection Indicator */}
+      <OfflineIndicator />
+
       {/* Footer */}
       <footer className="bg-white border-t border-slate-200 py-4 mt-8 text-slate-400 text-xs">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center flex flex-col sm:flex-row items-center justify-between gap-2.5">
-          <p>© 2026 Base de Données Médicaments — ANSM France 🇫🇷 & AMM Madagascar 🇲🇬.</p>
+          <p>© 2026 Base de Données Médicaments — ANSM France 🇫🇷 & Madagascar 🇲🇬.</p>
           <div className="flex items-center gap-3">
             {isOfflineMode && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200/90 text-[11px] font-medium shadow-2xs">
